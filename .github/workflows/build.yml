@@ -1,0 +1,49 @@
+name: Build Mod JAR
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build with Gradle
+        run: chmod +x ./gradlew && ./gradlew build --no-configuration-cache
+
+      - name: Verify Mixin targets against Minecraft 1.21.1
+        run: |
+          CP=$(./gradlew -q printCompileClasspath --no-configuration-cache)
+          echo "=== GameRenderer ==="
+          javap -p -s -cp "$CP" net.minecraft.client.renderer.GameRenderer | grep -A 1 -E "getProjectionMatrix|bobView"
+          echo "=== Camera ==="
+          javap -p -s -cp "$CP" net.minecraft.client.Camera | grep -A 1 -E "setup\(|setRotation\(|setPosition\(|detached;"
+          echo "=== Frustum ==="
+          javap -p -s -cp "$CP" net.minecraft.client.renderer.culling.Frustum | grep -A 1 -E "offsetToFullyIncludeCameraCube"
+          echo "=== Assert exact Mixin descriptors ==="
+          javap -p -s -cp "$CP" net.minecraft.client.renderer.GameRenderer | grep -q "descriptor: (D)Lorg/joml/Matrix4f;"
+          javap -p -s -cp "$CP" net.minecraft.client.renderer.GameRenderer | grep -q "descriptor: (Lcom/mojang/blaze3d/vertex/PoseStack;F)V"
+          javap -p -s -cp "$CP" net.minecraft.client.Camera | grep -q "descriptor: (Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/world/entity/Entity;ZZF)V"
+          javap -p -s -cp "$CP" net.minecraft.client.renderer.culling.Frustum | grep -q "descriptor: (I)Lnet/minecraft/client/renderer/culling/Frustum;"
+          echo "All Mixin descriptors verified!"
+          echo "=== Verify JAR contents ==="
+          jar tf build/libs/clashcraft-*.jar | head -n 80
+
+      - name: Upload Mod JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: clashcraft-neoforge-1.21.1
+          path: build/libs/clashcraft-*.jar

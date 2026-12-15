@@ -1,0 +1,243 @@
+package com.zottaks.clashcraft.building;
+
+import com.zottaks.clashcraft.ClashCraftMod;
+import com.zottaks.clashcraft.config.ClashCraftConfig;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+
+import java.util.Map;
+import java.util.Optional;
+
+public final class BuildingBuilder {
+    private static final int SILENT_SET_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+    private static final int CLEAR_MARGIN_Y = 3;
+    private static final int FOUNDATION_DEPTH = 4;
+
+    private BuildingBuilder() {
+    }
+
+    /**
+     * Checks whether the terrain at {@code origin} is solid, dry, and within the configured slope tolerance.
+     */
+    public static boolean isTerrainSuitable(LevelReader level, BlockPos origin, BuildingType type) {
+        int minY = level.getMinBuildHeight() + FOUNDATION_DEPTH + 1;
+        int maxY = level.getMaxBuildHeight() - type.getMaxHeight() - CLEAR_MARGIN_Y - 1;
+        if (origin.getY() < minY || origin.getY() > maxY) {
+            return false;
+        }
+
+        int maxSlope = ClashCraftConfig.COMMON_SPEC.isLoaded() ? ClashCraftConfig.COMMON.maxTerrainSlope.get() : 2;
+        int lowest = Integer.MAX_VALUE;
+        int highest = Integer.MIN_VALUE;
+
+        for (int dx = 0; dx < type.getSizeX(); dx++) {
+            for (int dz = 0; dz < type.getSizeZ(); dz++) {
+                int x = origin.getX() + dx;
+                int z = origin.getZ() + dz;
+                int surfaceY = findGroundY(level, x, origin.getY(), z);
+                if (surfaceY == Integer.MIN_VALUE) {
+                    return false;
+                }
+                BlockPos surfacePos = new BlockPos(x, surfaceY, z);
+                BlockState surfaceState = level.getBlockState(surfacePos);
+                if (!surfaceState.getFluidState().isEmpty()) {
+                    return false;
+                }
+                BlockState aboveState = level.getBlockState(surfacePos.above());
+                if (!aboveState.getFluidState().isEmpty()) {
+                    return false;
+                }
+                if (Math.abs(surfaceY - origin.getY()) > maxSlope) {
+                    return false;
+                }
+                lowest = Math.min(lowest, surfaceY);
+                highest = Math.max(highest, surfaceY);
+            }
+        }
+        return (highest - lowest) <= maxSlope;
+    }
+
+    /**
+     * Finds the Y coordinate of the top solid terrain block around {@code hintY}, ignoring leaves/logs/grass.
+     */
+    public static int findGroundY(LevelReader level, int x, int hintY, int z) {
+        int startY = Math.min(level.getMaxBuildHeight() - 2, Math.max(hintY + 6, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z)));
+        int minSearch = Math.max(level.getMinBuildHeight(), hintY - 10);
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos(x, startY, z);
+        for (int y = startY; y >= minSearch; y--) {
+            cursor.setY(y);
+            BlockState state = level.getBlockState(cursor);
+            if (!state.getFluidState().isEmpty()) {
+                return y; // caller rejects fluids
+            }
+            if (isTerrainIgnored(state)) {
+                continue;
+            }
+            if (!state.isAir() && !state.canBeReplaced()) {
+                return y;
+            }
+        }
+        return Integer.MIN_VALUE;
+    }
+
+    private static boolean isTerrainIgnored(BlockState state) {
+        return state.isAir()
+                || state.canBeReplaced()
+                || state.is(BlockTags.LEAVES)
+                || state.is(BlockTags.FLOWERS)
+                || state.is(BlockTags.SAPLINGS)
+                || state.is(BlockTags.CROPS)
+                || state.is(BlockTags.REPLACEABLE_BY_TREES);
+    }
+
+    public static void placeScaffolding(ServerLevel level, BuildingInstance building) {
+        clearBuildingVolume(level, building.getOrigin(), building.getType());
+        fillFoundation(level, building.getOrigin(), building.getType());
+        BuildingBlueprints.Canvas canvas = BuildingBlueprints.buildScaffolding(
+                building.getType(),
+                building.getLevel(),
+                building.getTargetLevel()
+        );
+        applyCanvas(level, building.getOrigin(), canvas);
+        spawnParticlesAndSound(level, building, false);
+    }
+
+    public static void placeCompletedBuilding(ServerLevel level, BuildingInstance building) {
+        clearBuildingVolume(level, building.getOrigin(), building.getType());
+        fillFoundation(level, building.getOrigin(), building.getType());
+
+        ResourceLocation structureId = ClashCraftMod.id(building.getType().getId() + "_lv" + building.getLevel());
+        Optional<StructureTemplate> customTemplate = level.getStructureManager().get(structureId);
+        if (customTemplate.isPresent()) {
+            customTemplate.get().placeInWorld(
+                    level,
+                    building.getOrigin(),
+                    building.getOrigin(),
+                    new StructurePlaceSettings(),
+                    level.random,
+                    SILENT_SET_FLAGS
+            );
+        } else {
+            BuildingBlueprints.Canvas canvas = BuildingBlueprints.build(building.getType(), building.getLevel());
+            applyCanvas(level, building.getOrigin(), canvas);
+        }
+        spawnParticlesAndSound(level, building, true);
+    }
+
+    public static void clearForDemolition(ServerLevel level, BuildingInstance building) {
+        clearBuildingVolume(level, building.getOrigin(), building.getType());
+        BlockPos origin = building.getOrigin();
+        BuildingType type = building.getType();
+        for (int dx = 0; dx < type.getSizeX(); dx++) {
+            for (int dz = 0; dz < type.getSizeZ(); dz++) {
+                BlockPos floor = origin.offset(dx, 0, dz);
+                level.removeBlockEntity(floor);
+                level.setBlock(floor, Blocks.GRASS_BLOCK.defaultBlockState(), SILENT_SET_FLAGS);
+            }
+        }
+        var center = building.getCenter();
+        level.sendParticles(ParticleTypes.CLOUD, center.x, origin.getY() + 1.5, center.z, 24,
+                type.getSizeX() * 0.35, 0.8, type.getSizeZ() * 0.35, 0.04);
+        level.playSound(null, center.x, center.y, center.z, SoundEvents.WOOD_BREAK, SoundSource.BLOCKS, 1.0F, 0.8F);
+    }
+
+    private static void clearBuildingVolume(ServerLevel level, BlockPos origin, BuildingType type) {
+        int maxClearY = type.getMaxHeight() + CLEAR_MARGIN_Y;
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        // Clear top-down to prevent any falling/attached block glitches
+        for (int dy = maxClearY; dy >= 0; dy--) {
+            for (int dx = 0; dx < type.getSizeX(); dx++) {
+                for (int dz = 0; dz < type.getSizeZ(); dz++) {
+                    pos.set(origin.getX() + dx, origin.getY() + dy, origin.getZ() + dz);
+                    if (!level.getBlockState(pos).isAir()) {
+                        level.removeBlockEntity(pos);
+                        level.setBlock(pos, Blocks.AIR.defaultBlockState(), SILENT_SET_FLAGS);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void fillFoundation(ServerLevel level, BlockPos origin, BuildingType type) {
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for (int dx = 0; dx < type.getSizeX(); dx++) {
+            for (int dz = 0; dz < type.getSizeZ(); dz++) {
+                for (int dy = 1; dy <= FOUNDATION_DEPTH; dy++) {
+                    pos.set(origin.getX() + dx, origin.getY() - dy, origin.getZ() + dz);
+                    BlockState state = level.getBlockState(pos);
+                    if (state.isAir() || state.canBeReplaced() || !state.getFluidState().isEmpty() || state.is(BlockTags.LEAVES)) {
+                        level.setBlock(pos, (dy == 1 ? Blocks.COBBLESTONE : Blocks.DIRT).defaultBlockState(), SILENT_SET_FLAGS);
+                    } else {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    private static void applyCanvas(ServerLevel level, BlockPos origin, BuildingBlueprints.Canvas canvas) {
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for (Map.Entry<Long, BlockState> entry : canvas.getBlocks().entrySet()) {
+            long key = entry.getKey();
+            pos.set(
+                    origin.getX() + BuildingBlueprints.Canvas.unpackX(key),
+                    origin.getY() + BuildingBlueprints.Canvas.unpackY(key),
+                    origin.getZ() + BuildingBlueprints.Canvas.unpackZ(key)
+            );
+            level.removeBlockEntity(pos);
+            level.setBlock(pos, entry.getValue(), SILENT_SET_FLAGS);
+        }
+        // Update neighbor-dependent shapes (stairs, fences, walls, glass panes, rails) without dropping items
+        for (Map.Entry<Long, BlockState> entry : canvas.getBlocks().entrySet()) {
+            long key = entry.getKey();
+            pos.set(
+                    origin.getX() + BuildingBlueprints.Canvas.unpackX(key),
+                    origin.getY() + BuildingBlueprints.Canvas.unpackY(key),
+                    origin.getZ() + BuildingBlueprints.Canvas.unpackZ(key)
+            );
+            BlockState current = level.getBlockState(pos);
+            BlockState updated = Block.updateFromNeighbourShapes(current, level, pos);
+            if (!updated.isAir() && updated != current) {
+                level.setBlock(pos, updated, SILENT_SET_FLAGS);
+            }
+        }
+    }
+
+    private static void spawnParticlesAndSound(ServerLevel level, BuildingInstance building, boolean completed) {
+        var center = building.getCenter();
+        BuildingType type = building.getType();
+        if (completed) {
+            level.sendParticles(ParticleTypes.HAPPY_VILLAGER, center.x, building.getOrigin().getY() + 2.0, center.z, 35,
+                    type.getSizeX() * 0.45, building.getCurrentHeight() * 0.35, type.getSizeZ() * 0.45, 0.08);
+            level.sendParticles(ParticleTypes.FIREWORK, center.x, building.getOrigin().getY() + building.getCurrentHeight() + 0.5, center.z, 18,
+                    type.getSizeX() * 0.25, 0.5, type.getSizeZ() * 0.25, 0.08);
+            level.playSound(null, center.x, center.y, center.z, SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.9F, 1.15F);
+        } else {
+            level.sendParticles(ParticleTypes.CLOUD, center.x, building.getOrigin().getY() + 1.5, center.z, 20,
+                    type.getSizeX() * 0.4, 0.8, type.getSizeZ() * 0.4, 0.03);
+            level.playSound(null, center.x, center.y, center.z, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 1.0F, 0.95F);
+        }
+    }
+
+    public static void spawnCollectEffects(ServerLevel level, BuildingInstance building, boolean isGold) {
+        var top = building.getTopCenter();
+        level.sendParticles(
+                isGold ? ParticleTypes.WAX_ON : ParticleTypes.PORTAL,
+                top.x, top.y - 0.5, top.z,
+                16, 0.8, 0.5, 0.8, 0.05
+        );
+        level.playSound(null, top.x, top.y, top.z, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.75F, isGold ? 1.25F : 0.95F);
+    }
+}
