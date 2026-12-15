@@ -99,13 +99,6 @@ public final class RtsClientEvents {
     }
 
     @SubscribeEvent
-    public static void onRenderEntityHighlight(RenderHighlightEvent.Entity event) {
-        if (RtsCameraController.isEnabled()) {
-            event.setCanceled(true);
-        }
-    }
-
-    @SubscribeEvent
     public static void onRenderFog(ViewportEvent.RenderFog event) {
         if (RtsCameraController.isEnabled()) {
             event.setNearPlaneDistance(2000.0F);

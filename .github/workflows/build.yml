@@ -46,6 +46,9 @@ jobs:
             javap -p -s -cp "$CP" net.minecraft.client.renderer.GameRenderer | grep -q "descriptor: (D)Lorg/joml/Matrix4f;" && \
             javap -p -s -cp "$CP" net.minecraft.client.renderer.GameRenderer | grep -q "descriptor: (Lcom/mojang/blaze3d/vertex/PoseStack;F)V" && \
             javap -p -s -cp "$CP" net.minecraft.client.Camera | grep -q "descriptor: (Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/world/entity/Entity;ZZF)V" && \
+            javap -p -s -cp "$CP" net.minecraft.client.Camera | grep -q "private boolean detached;" && \
+            javap -p -s -cp "$CP" net.minecraft.client.Camera | grep -q "descriptor: (FF)V" && \
+            javap -p -s -cp "$CP" net.minecraft.client.Camera | grep -q "descriptor: (Lnet/minecraft/world/phys/Vec3;)V" && \
             javap -p -s -cp "$CP" net.minecraft.client.renderer.culling.Frustum | grep -q "descriptor: (I)Lnet/minecraft/client/renderer/culling/Frustum;"
           }
           STATUS=$?
@@ -53,15 +56,25 @@ jobs:
           if [ "$STATUS" -ne 0 ]; then
             INFO=$( {
               javap -p -s -cp "$CP" net.minecraft.client.renderer.GameRenderer | grep -A 1 -E "getProjectionMatrix|bobView"
-              javap -p -s -cp "$CP" net.minecraft.client.Camera | grep -A 1 -E "setup\("
+              javap -p -s -cp "$CP" net.minecraft.client.Camera | grep -A 1 -E "setup\(|setRotation\(|setPosition\(|detached"
               javap -p -s -cp "$CP" net.minecraft.client.renderer.culling.Frustum | grep -A 1 -E "offsetToFullyIncludeCameraCube"
             } | sed ':a;N;$!ba;s/\n/%0A/g' )
             echo "::error::Mixin descriptor mismatch:%0A$INFO"
             exit 1
           fi
           JAR_FILE=$(ls build/libs/clashcraft-*.jar | head -n 1)
-          echo "Verified JAR: $JAR_FILE ($(wc -c < "$JAR_FILE") bytes)"
-          echo "::notice::Verified all Mixin targets and built $JAR_FILE ($(wc -c < "$JAR_FILE") bytes, $(jar tf "$JAR_FILE" | wc -l) entries)"
+          jar tf "$JAR_FILE" | grep -q "^META-INF/neoforge.mods.toml$"
+          jar tf "$JAR_FILE" | grep -q "^clashcraft.mixins.json$"
+          jar tf "$JAR_FILE" | grep -q "^assets/clashcraft/lang/ru_ru.json$"
+          jar tf "$JAR_FILE" | grep -q "^assets/clashcraft/lang/en_us.json$"
+          jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/mixin/CameraMixin.class$"
+          jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/mixin/FrustumMixin.class$"
+          jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/mixin/GameRendererMixin.class$"
+          jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/ClashCraftMod.class$"
+          SIZE=$(wc -c < "$JAR_FILE")
+          ENTRIES=$(jar tf "$JAR_FILE" | wc -l)
+          SHA=$(sha256sum "$JAR_FILE" | awk '{print $1}')
+          echo "::notice::Verified all Mixin targets and JAR $JAR_FILE ($SIZE bytes, $ENTRIES entries, sha256=$SHA)"
 
       - name: Upload Mod JAR
         uses: actions/upload-artifact@v4

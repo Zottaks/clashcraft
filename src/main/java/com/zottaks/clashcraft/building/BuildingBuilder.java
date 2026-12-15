@@ -32,7 +32,7 @@ public final class BuildingBuilder {
      * Checks whether the terrain at {@code origin} is solid, dry, and within the configured slope tolerance.
      */
     public static boolean isTerrainSuitable(LevelReader level, BlockPos origin, BuildingType type) {
-        int minY = level.getMinBuildHeight() + FOUNDATION_DEPTH + 1;
+        int minY = level.getMinBuildHeight() + 1;
         int maxY = level.getMaxBuildHeight() - type.getMaxHeight() - CLEAR_MARGIN_Y - 1;
         if (origin.getY() < minY || origin.getY() > maxY) {
             return false;
@@ -175,7 +175,11 @@ public final class BuildingBuilder {
         for (int dx = 0; dx < type.getSizeX(); dx++) {
             for (int dz = 0; dz < type.getSizeZ(); dz++) {
                 for (int dy = 1; dy <= FOUNDATION_DEPTH; dy++) {
-                    pos.set(origin.getX() + dx, origin.getY() - dy, origin.getZ() + dz);
+                    int fy = origin.getY() - dy;
+                    if (fy <= level.getMinBuildHeight()) {
+                        break;
+                    }
+                    pos.set(origin.getX() + dx, fy, origin.getZ() + dz);
                     BlockState state = level.getBlockState(pos);
                     if (state.isAir() || state.canBeReplaced() || !state.getFluidState().isEmpty() || state.is(BlockTags.LEAVES)) {
                         level.setBlock(pos, (dy == 1 ? Blocks.COBBLESTONE : Blocks.DIRT).defaultBlockState(), SILENT_SET_FLAGS);
