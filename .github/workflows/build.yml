@@ -22,25 +22,46 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build with Gradle
-        run: chmod +x ./gradlew && ./gradlew build --no-configuration-cache
+        run: |
+          chmod +x ./gradlew
+          set +e
+          ./gradlew build --no-configuration-cache --stacktrace 2>&1 | tee /tmp/gradle-build.log
+          STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$STATUS" -ne 0 ]; then
+            ERR_MSG=$(grep -n -C 1 -E "error:|FAILURE:|What went wrong|Caused by:|OutOfMemoryError" /tmp/gradle-build.log | head -n 45 | sed 's/%/%25/g; s/\r//g' | sed ':a;N;$!ba;s/\n/%0A/g')
+            if [ -n "$ERR_MSG" ]; then
+              echo "::error::ERRORS:%0A$ERR_MSG"
+            fi
+            TAIL_MSG=$(tail -n 35 /tmp/gradle-build.log | sed 's/%/%25/g; s/\r//g' | sed ':a;N;$!ba;s/\n/%0A/g')
+            echo "::error::TAIL:%0A$TAIL_MSG"
+            exit "$STATUS"
+          fi
 
       - name: Verify Mixin targets against Minecraft 1.21.1
         run: |
           CP=$(./gradlew -q printCompileClasspath --no-configuration-cache)
-          echo "=== GameRenderer ==="
-          javap -p -s -cp "$CP" net.minecraft.client.renderer.GameRenderer | grep -A 1 -E "getProjectionMatrix|bobView"
-          echo "=== Camera ==="
-          javap -p -s -cp "$CP" net.minecraft.client.Camera | grep -A 1 -E "setup\(|setRotation\(|setPosition\(|detached;"
-          echo "=== Frustum ==="
-          javap -p -s -cp "$CP" net.minecraft.client.renderer.culling.Frustum | grep -A 1 -E "offsetToFullyIncludeCameraCube"
-          echo "=== Assert exact Mixin descriptors ==="
-          javap -p -s -cp "$CP" net.minecraft.client.renderer.GameRenderer | grep -q "descriptor: (D)Lorg/joml/Matrix4f;"
-          javap -p -s -cp "$CP" net.minecraft.client.renderer.GameRenderer | grep -q "descriptor: (Lcom/mojang/blaze3d/vertex/PoseStack;F)V"
-          javap -p -s -cp "$CP" net.minecraft.client.Camera | grep -q "descriptor: (Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/world/entity/Entity;ZZF)V"
-          javap -p -s -cp "$CP" net.minecraft.client.renderer.culling.Frustum | grep -q "descriptor: (I)Lnet/minecraft/client/renderer/culling/Frustum;"
-          echo "All Mixin descriptors verified!"
-          echo "=== Verify JAR contents ==="
-          jar tf build/libs/clashcraft-*.jar | head -n 80
+          set +e
+          {
+            javap -p -s -cp "$CP" net.minecraft.client.renderer.GameRenderer | grep -q "descriptor: (D)Lorg/joml/Matrix4f;" && \
+            javap -p -s -cp "$CP" net.minecraft.client.renderer.GameRenderer | grep -q "descriptor: (Lcom/mojang/blaze3d/vertex/PoseStack;F)V" && \
+            javap -p -s -cp "$CP" net.minecraft.client.Camera | grep -q "descriptor: (Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/world/entity/Entity;ZZF)V" && \
+            javap -p -s -cp "$CP" net.minecraft.client.renderer.culling.Frustum | grep -q "descriptor: (I)Lnet/minecraft/client/renderer/culling/Frustum;"
+          }
+          STATUS=$?
+          set -e
+          if [ "$STATUS" -ne 0 ]; then
+            INFO=$( {
+              javap -p -s -cp "$CP" net.minecraft.client.renderer.GameRenderer | grep -A 1 -E "getProjectionMatrix|bobView"
+              javap -p -s -cp "$CP" net.minecraft.client.Camera | grep -A 1 -E "setup\("
+              javap -p -s -cp "$CP" net.minecraft.client.renderer.culling.Frustum | grep -A 1 -E "offsetToFullyIncludeCameraCube"
+            } | sed ':a;N;$!ba;s/\n/%0A/g' )
+            echo "::error::Mixin descriptor mismatch:%0A$INFO"
+            exit 1
+          fi
+          JAR_FILE=$(ls build/libs/clashcraft-*.jar | head -n 1)
+          echo "Verified JAR: $JAR_FILE ($(wc -c < "$JAR_FILE") bytes)"
+          echo "::notice::Verified all Mixin targets and built $JAR_FILE ($(wc -c < "$JAR_FILE") bytes, $(jar tf "$JAR_FILE" | wc -l) entries)"
 
       - name: Upload Mod JAR
         uses: actions/upload-artifact@v4
