@@ -5,6 +5,7 @@ import net.minecraft.network.chat.Component;
 public enum ShopCategory {
     ALL("all"),
     RESOURCES("resources"),
+    ARMY("army"),
     DEFENSE("defense");
 
     private final String id;

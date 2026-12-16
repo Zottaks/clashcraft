@@ -25,7 +25,7 @@ import java.util.Optional;
 
 public final class BuildingBuilder {
     private static final int SILENT_SET_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
-    private static final int CLEAR_MARGIN_Y = 3;
+    private static final int CLEAR_MARGIN_Y = 5;
     private static final int FOUNDATION_DEPTH = 4;
 
     private BuildingBuilder() {

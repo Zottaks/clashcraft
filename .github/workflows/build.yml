@@ -80,6 +80,9 @@ jobs:
           jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/mixin/GameRendererMixin.class$"
           jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/mixin/LevelRendererMixin.class$"
           jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/mixin/SoundManagerMixin.class$"
+          jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/army/TroopType.class$"
+          jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/entity/AlliedTroopEntity.class$"
+          jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/village/ArmyService.class$"
           jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/ClashCraftMod.class$"
           SIZE=$(wc -c < "$JAR_FILE")
           ENTRIES=$(jar tf "$JAR_FILE" | wc -l)
@@ -89,5 +92,5 @@ jobs:
       - name: Upload Mod JAR
         uses: actions/upload-artifact@v4
         with:
-          name: clashcraft-0.4.0-neoforge-1.21.1
+          name: clashcraft-0.5.0-neoforge-1.21.1
           path: build/libs/clashcraft-*.jar

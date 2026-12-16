@@ -53,9 +53,8 @@ public final class DefenseService {
 
     public static Vec3 getArcherPerch(BuildingInstance tower) {
         double yOffset = switch (tower.getLevel()) {
-            case 1 -> 4.06; // Green carpet atop Lv1 oak planks
-            case 2 -> 5.06; // Lime carpet atop Lv2 spruce planks
-            default -> 7.0; // Emerald pedestal atop Lv3 gold/deepslate bastion
+            case 1, 2 -> 4.06; // Green carpet atop Lv1-2 oak planks platform
+            default -> 5.06;   // Lime carpet atop Lv3 spruce planks platform
         };
         return new Vec3(
                 tower.getOrigin().getX() + 1.5,

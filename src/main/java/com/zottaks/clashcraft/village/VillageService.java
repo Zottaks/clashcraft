@@ -1,5 +1,6 @@
 package com.zottaks.clashcraft.village;
 
+import com.zottaks.clashcraft.army.TroopType;
 import com.zottaks.clashcraft.building.BuildingBuilder;
 import com.zottaks.clashcraft.building.BuildingInstance;
 import com.zottaks.clashcraft.building.BuildingLevelStats;
@@ -37,6 +38,13 @@ public final class VillageService {
         ServerLevel level = player.serverLevel();
         VillageSavedData data = VillageSavedData.get(level);
         PlayerVillage village = data.getOrCreate(player.getUUID());
+        TroopType[] allTroops = TroopType.values();
+        int[] armyCounts = new int[allTroops.length];
+        int[] troopLevels = new int[allTroops.length];
+        for (int i = 0; i < allTroops.length; i++) {
+            armyCounts[i] = village.getTroopCount(allTroops[i]);
+            troopLevels[i] = village.getTroopLevel(allTroops[i]);
+        }
         SyncVillagePayload payload = new SyncVillagePayload(
                 village.getGold(),
                 village.getElixir(),
@@ -50,8 +58,17 @@ public final class VillageService {
                 village.getTotalElixirCollected(),
                 village.getTotalUpgradesCompleted(),
                 village.getTotalDefenseKills(),
+                village.getTotalTroopsTrained(),
                 new HashSet<>(village.getClaimedAchievements()),
-                new ArrayList<>(village.getBuildings())
+                new ArrayList<>(village.getBuildings()),
+                armyCounts,
+                troopLevels,
+                new ArrayList<>(village.getTrainingQueue()),
+                village.getTrainingStartTick(),
+                village.getTrainingEndTick(),
+                village.getResearchTroop() != null ? village.getResearchTroop().ordinal() : -1,
+                village.getResearchStartTick(),
+                village.getResearchEndTick()
         );
         PacketDistributor.sendToPlayer(player, payload);
     }
@@ -117,8 +134,13 @@ public final class VillageService {
                 checkAchievements(data, village, ownerInLevel ? owner : null);
                 dirty = true;
             }
+            if (ArmyService.tickArmy(level, data, village, ownerInLevel ? owner : null, gameTime)) {
+                data.setDirty();
+                dirty = true;
+            }
+            boolean hasActiveArmyTask = !village.getTrainingQueue().isEmpty() || village.getResearchTroop() != null;
 
-            if (ownerInLevel && (dirty || (productionTick && hasActiveWorkOrCollectors))) {
+            if (ownerInLevel && (dirty || (productionTick && (hasActiveWorkOrCollectors || hasActiveArmyTask)))) {
                 syncPlayer(owner);
             }
         }
@@ -136,6 +158,8 @@ public final class VillageService {
             DefenseService.ensureTowerArcher(level, building);
         } else if (building.getType() == BuildingType.TOWN_HALL) {
             DefenseService.ensureVillageCitizens(level, village);
+        } else if (building.getType().isArmyCamp()) {
+            ArmyService.syncCampEntities(level, village);
         }
         data.addProtectionFor(building);
         data.setDirty();
@@ -616,6 +640,9 @@ public final class VillageService {
         village.removeBuilding(buildingId);
         DefenseService.forgetBuilding(buildingId);
         DefenseService.removeTowerArcher(level, building);
+        if (building.getType().isArmyBuilding()) {
+            ArmyService.onArmyBuildingRemoved(level, village, building);
+        }
         if (wasTownHall) {
             DefenseService.removeVillageCitizens(level, player.getUUID(), building);
             ItemStack thItem = new ItemStack(ModItems.TOWN_HALL.get());
@@ -695,10 +722,33 @@ public final class VillageService {
                 finished++;
             }
         }
+        finished += ArmyService.finishArmyTasks(level, data, village, player);
         if (finished > 0) {
             syncPlayer(player);
         }
         return finished;
+    }
+
+    /**
+     * Re-places every completed building using the latest procedural blueprints (handy when updating from v0.4.0).
+     */
+    public static int rebuildAllBuildings(ServerPlayer player) {
+        ServerLevel level = player.serverLevel();
+        VillageSavedData data = VillageSavedData.get(level);
+        PlayerVillage village = data.getOrCreate(player.getUUID());
+        int rebuilt = 0;
+        for (BuildingInstance b : village.getBuildings()) {
+            if (!b.isBusy() && b.getLevel() > 0 && level.isLoaded(b.getOrigin())) {
+                BuildingBuilder.placeCompletedBuildingSilent(level, b);
+                if (b.getType() == BuildingType.ARCHER_TOWER) {
+                    DefenseService.ensureTowerArcher(level, b);
+                }
+                rebuilt++;
+            }
+        }
+        data.rebuildProtectionIndex();
+        ArmyService.syncCampEntities(level, village);
+        return rebuilt;
     }
 
     public static int clearVillage(ServerPlayer player) {
@@ -713,7 +763,9 @@ public final class VillageService {
             BuildingBuilder.clearForDemolition(level, building);
         }
         DefenseService.removeVillageCitizens(level, player.getUUID(), th);
+        ArmyService.removeAllArmyEntities(level, player.getUUID(), th);
         village.clearBuildings();
+        village.clearArmyState();
         village.setGold(ClashCraftConfig.COMMON.startingGold.get());
         village.setElixir(ClashCraftConfig.COMMON.startingElixir.get());
         village.setBuilderCount(ClashCraftConfig.COMMON.startingBuilders.get());

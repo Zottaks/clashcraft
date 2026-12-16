@@ -15,7 +15,8 @@ public record BuildingLevelStats(
         float attackDamage,
         int attackCooldownTicks,
         double splashRadius,
-        boolean targetsAir
+        boolean targetsAir,
+        int housingCapacity
 ) {
     public BuildingLevelStats(
             int level,
@@ -31,7 +32,7 @@ public record BuildingLevelStats(
     ) {
         this(level, requiredTownHallLevel, goldCost, elixirCost, buildSeconds, height,
                 goldCapacityBonus, elixirCapacityBonus, productionPerMinute, internalStorage,
-                0.0, 0.0F, 0, 0.0, false);
+                0.0, 0.0F, 0, 0.0, false, 0);
     }
 
     public static BuildingLevelStats defense(
@@ -49,6 +50,20 @@ public record BuildingLevelStats(
     ) {
         return new BuildingLevelStats(level, requiredTownHallLevel, goldCost, elixirCost, buildSeconds, height,
                 0, 0, 0, 0,
-                attackRange, attackDamage, attackCooldownTicks, splashRadius, targetsAir);
+                attackRange, attackDamage, attackCooldownTicks, splashRadius, targetsAir, 0);
+    }
+
+    public static BuildingLevelStats army(
+            int level,
+            int requiredTownHallLevel,
+            long goldCost,
+            long elixirCost,
+            int buildSeconds,
+            int height,
+            int housingCapacity
+    ) {
+        return new BuildingLevelStats(level, requiredTownHallLevel, goldCost, elixirCost, buildSeconds, height,
+                0, 0, 0, 0,
+                0.0, 0.0F, 0, 0.0, false, housingCapacity);
     }
 }

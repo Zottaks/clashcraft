@@ -1,8 +1,10 @@
 package com.zottaks.clashcraft.client;
 
+import com.zottaks.clashcraft.army.TroopType;
 import com.zottaks.clashcraft.building.BuildingInstance;
 import com.zottaks.clashcraft.building.BuildingType;
 import com.zottaks.clashcraft.building.ShopCategory;
+import com.zottaks.clashcraft.config.ClashCraftConfig;
 import com.zottaks.clashcraft.network.SyncVillagePayload;
 import com.zottaks.clashcraft.village.VillageAchievement;
 import com.zottaks.clashcraft.village.VillageTerritory;
@@ -10,6 +12,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -34,9 +37,23 @@ public final class ClientVillageData {
     private static long totalElixirCollected = 0L;
     private static int totalUpgradesCompleted = 0;
     private static int totalDefenseKills = 0;
+    private static int totalTroopsTrained = 0;
     private static Set<String> claimedAchievements = new HashSet<>();
     private static boolean synced = false;
     private static List<BuildingInstance> buildings = new ArrayList<>();
+
+    private static int[] armyCounts = new int[TroopType.values().length];
+    private static int[] troopLevels = new int[TroopType.values().length];
+    private static List<TroopType> trainingQueue = new ArrayList<>();
+    private static long trainingStartTick = 0L;
+    private static long trainingEndTick = 0L;
+    private static TroopType researchTroop = null;
+    private static long researchStartTick = 0L;
+    private static long researchEndTick = 0L;
+
+    static {
+        Arrays.fill(troopLevels, 1);
+    }
 
     private static Component toastMessage = null;
     private static boolean toastIsError = false;
@@ -60,8 +77,22 @@ public final class ClientVillageData {
         totalElixirCollected = payload.totalElixirCollected();
         totalUpgradesCompleted = payload.totalUpgradesCompleted();
         totalDefenseKills = payload.totalDefenseKills();
+        totalTroopsTrained = payload.totalTroopsTrained();
         claimedAchievements = new HashSet<>(payload.claimedAchievements());
         buildings = new ArrayList<>(payload.buildings());
+        int n = TroopType.values().length;
+        armyCounts = new int[n];
+        troopLevels = new int[n];
+        for (int i = 0; i < n; i++) {
+            armyCounts[i] = i < payload.armyCounts().length ? Math.max(0, payload.armyCounts()[i]) : 0;
+            troopLevels[i] = i < payload.troopLevels().length ? Math.max(1, payload.troopLevels()[i]) : 1;
+        }
+        trainingQueue = new ArrayList<>(payload.trainingQueue());
+        trainingStartTick = payload.trainingStartTick();
+        trainingEndTick = payload.trainingEndTick();
+        researchTroop = TroopType.byOrdinal(payload.researchTroopOrdinal());
+        researchStartTick = payload.researchStartTick();
+        researchEndTick = payload.researchEndTick();
         synced = true;
     }
 
@@ -79,9 +110,18 @@ public final class ClientVillageData {
         totalElixirCollected = 0L;
         totalUpgradesCompleted = 0;
         totalDefenseKills = 0;
+        totalTroopsTrained = 0;
         claimedAchievements.clear();
         synced = false;
         buildings.clear();
+        Arrays.fill(armyCounts, 0);
+        Arrays.fill(troopLevels, 1);
+        trainingQueue.clear();
+        trainingStartTick = 0L;
+        trainingEndTick = 0L;
+        researchTroop = null;
+        researchStartTick = 0L;
+        researchEndTick = 0L;
         toastMessage = null;
         toastExpiresAtMillis = 0L;
         pendingActionbarMessage = null;
@@ -350,8 +390,126 @@ public final class ClientVillageData {
                 totalGoldCollected,
                 totalElixirCollected,
                 totalUpgradesCompleted,
-                totalDefenseKills
+                totalDefenseKills,
+                totalTroopsTrained,
+                getMaxTroopLevel()
         );
+    }
+
+    public static int getTroopCount(TroopType type) {
+        int i = type.ordinal();
+        return i < armyCounts.length ? armyCounts[i] : 0;
+    }
+
+    public static int getTroopLevel(TroopType type) {
+        int i = type.ordinal();
+        return i < troopLevels.length ? Math.max(1, troopLevels[i]) : 1;
+    }
+
+    public static int getMaxTroopLevel() {
+        int max = 1;
+        for (int lv : troopLevels) max = Math.max(max, lv);
+        return max;
+    }
+
+    public static List<TroopType> getTrainingQueue() {
+        return Collections.unmodifiableList(trainingQueue);
+    }
+
+    public static int getQueuedCount(TroopType type) {
+        int c = 0;
+        for (TroopType t : trainingQueue) {
+            if (t == type) c++;
+        }
+        return c;
+    }
+
+    public static int getArmyCapacity() {
+        int cap = 0;
+        for (BuildingInstance b : buildings) {
+            if (b.getType().isArmyCamp() && b.getLevel() > 0) {
+                cap += b.getCurrentStats().housingCapacity();
+            }
+        }
+        return cap;
+    }
+
+    public static int getArmyUsed() {
+        int used = 0;
+        for (TroopType t : TroopType.values()) {
+            used += getTroopCount(t) * t.getHousingSpace();
+        }
+        return used;
+    }
+
+    public static int getQueueHousing() {
+        int used = 0;
+        for (TroopType t : trainingQueue) {
+            used += t.getHousingSpace();
+        }
+        return used;
+    }
+
+    public static int getHighestBarracksLevel() {
+        int max = 0;
+        for (BuildingInstance b : buildings) {
+            if (b.getType().isBarracks() && b.getLevel() > 0) {
+                max = Math.max(max, b.getLevel());
+            }
+        }
+        return max;
+    }
+
+    public static int getCompletedBarracksCount() {
+        return countCompletedByType(BuildingType.BARRACKS);
+    }
+
+    public static boolean hasArmyBuilding() {
+        return getCompletedBarracksCount() > 0 || getArmyCapacity() > 0;
+    }
+
+    public static BuildingInstance getLaboratory() {
+        for (BuildingInstance b : buildings) {
+            if (b.getType().isLaboratory()) return b;
+        }
+        return null;
+    }
+
+    public static int getLaboratoryLevel() {
+        BuildingInstance lab = getLaboratory();
+        return lab == null ? 0 : lab.getLevel();
+    }
+
+    public static int getScaledTrainingSeconds(TroopType type) {
+        int baseTicks = ClashCraftConfig.scaledBuildTicks(type.getBaseTrainSeconds());
+        int barracks = Math.max(1, getCompletedBarracksCount());
+        double speedMult = 1.0 + 0.5 * (barracks - 1);
+        int ticks = Math.max(20, (int) Math.round(baseTicks / speedMult));
+        return Math.max(1, (ticks + 19) / 20);
+    }
+
+    public static float getTrainingProgress(long nowTick) {
+        if (trainingQueue.isEmpty() || trainingEndTick <= trainingStartTick) return 0.0F;
+        return Math.max(0.0F, Math.min(1.0F, (float) (nowTick - trainingStartTick) / (float) (trainingEndTick - trainingStartTick)));
+    }
+
+    public static long getTrainingRemainingTicks(long nowTick) {
+        if (trainingQueue.isEmpty() || trainingEndTick <= nowTick) return 0L;
+        return trainingEndTick - nowTick;
+    }
+
+    public static TroopType getResearchTroop() {
+        return researchTroop;
+    }
+
+    public static float getResearchProgress(long nowTick) {
+        if (researchTroop == null || researchEndTick <= researchStartTick) return 0.0F;
+        return Math.max(0.0F, Math.min(1.0F, (float) (nowTick - researchStartTick) / (float) (researchEndTick - researchStartTick)));
+    }
+
+    public static long getResearchRemainingTicks(long nowTick) {
+        if (researchTroop == null || researchEndTick <= nowTick) return 0L;
+        return researchEndTick - nowTick;
     }
 
     public static boolean isAchievementClaimed(VillageAchievement a) {

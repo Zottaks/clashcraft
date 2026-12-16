@@ -1,6 +1,7 @@
 package com.zottaks.clashcraft.registry;
 
 import com.zottaks.clashcraft.ClashCraftMod;
+import com.zottaks.clashcraft.entity.AlliedTroopEntity;
 import com.zottaks.clashcraft.entity.ArcherGarrisonEntity;
 import com.zottaks.clashcraft.entity.BarbarianEntity;
 import com.zottaks.clashcraft.entity.GiantEntity;
@@ -47,6 +48,12 @@ public final class ModEntities {
                     .clientTrackingRange(12)
                     .build("villager"));
 
+    public static final DeferredHolder<EntityType<?>, EntityType<AlliedTroopEntity>> ALLIED_TROOP =
+            ENTITIES.register("allied_troop", () -> EntityType.Builder.of(AlliedTroopEntity::new, MobCategory.CREATURE)
+                    .sized(0.6F, 1.85F)
+                    .clientTrackingRange(12)
+                    .build("allied_troop"));
+
     private ModEntities() {
     }
 
@@ -56,5 +63,6 @@ public final class ModEntities {
         event.put(GIANT.get(), GiantEntity.createAttributes().build());
         event.put(ARCHER.get(), ArcherGarrisonEntity.createAttributes().build());
         event.put(VILLAGER.get(), VillageCitizenEntity.createAttributes().build());
+        event.put(ALLIED_TROOP.get(), AlliedTroopEntity.createAttributes().build());
     }
 }

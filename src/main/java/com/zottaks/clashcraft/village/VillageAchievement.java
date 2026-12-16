@@ -26,7 +26,9 @@ public enum VillageAchievement {
     DEFENSE_4("defense_4", 4, 80, () -> Items.BOW),
     KILLS_15("kills_15", 15, 50, () -> Items.IRON_SWORD),
     KILLS_50("kills_50", 50, 100, () -> Items.DIAMOND_SWORD),
-    UPGRADES_5("upgrades_5", 5, 45, () -> Items.ANVIL);
+    UPGRADES_5("upgrades_5", 5, 45, () -> Items.ANVIL),
+    TRAIN_20("train_20", 20, 40, () -> Items.CAMPFIRE),
+    TROOP_LV2("troop_lv2", 2, 50, () -> Items.BREWING_STAND);
 
     private final String id;
     private final long target;
@@ -72,7 +74,9 @@ public enum VillageAchievement {
             long totalGoldCollected,
             long totalElixirCollected,
             int totalUpgrades,
-            int totalDefenseKills
+            int totalDefenseKills,
+            int totalTroopsTrained,
+            int maxTroopLevel
     ) {
         return switch (this) {
             case FIRST_TH, TH_2, TH_3 -> thLevel;
@@ -83,6 +87,8 @@ public enum VillageAchievement {
             case DEFENSE_1, DEFENSE_4 -> defenses;
             case KILLS_15, KILLS_50 -> totalDefenseKills;
             case UPGRADES_5 -> totalUpgrades;
+            case TRAIN_20 -> totalTroopsTrained;
+            case TROOP_LV2 -> maxTroopLevel;
         };
     }
 
@@ -94,9 +100,12 @@ public enum VillageAchievement {
             long totalGoldCollected,
             long totalElixirCollected,
             int totalUpgrades,
-            int totalDefenseKills
+            int totalDefenseKills,
+            int totalTroopsTrained,
+            int maxTroopLevel
     ) {
-        return getProgress(thLevel, huts, walls, defenses, totalGoldCollected, totalElixirCollected, totalUpgrades, totalDefenseKills) >= target;
+        return getProgress(thLevel, huts, walls, defenses, totalGoldCollected, totalElixirCollected,
+                totalUpgrades, totalDefenseKills, totalTroopsTrained, maxTroopLevel) >= target;
     }
 
     public static VillageAchievement byId(String id) {

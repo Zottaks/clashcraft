@@ -1,19 +1,25 @@
 package com.zottaks.clashcraft.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.zottaks.clashcraft.army.TroopLevelStats;
+import com.zottaks.clashcraft.army.TroopType;
 import com.zottaks.clashcraft.building.BuildingBuilder;
 import com.zottaks.clashcraft.building.BuildingInstance;
 import com.zottaks.clashcraft.building.BuildingLevelStats;
 import com.zottaks.clashcraft.building.BuildingType;
 import com.zottaks.clashcraft.building.ShopCategory;
 import com.zottaks.clashcraft.config.ClashCraftConfig;
+import com.zottaks.clashcraft.network.CancelTrainPayload;
 import com.zottaks.clashcraft.network.ClaimAchievementPayload;
 import com.zottaks.clashcraft.network.CollectAllPayload;
 import com.zottaks.clashcraft.network.CollectResourcePayload;
 import com.zottaks.clashcraft.network.DemolishBuildingPayload;
+import com.zottaks.clashcraft.network.DismissTroopPayload;
 import com.zottaks.clashcraft.network.PlaceBuildingPayload;
 import com.zottaks.clashcraft.network.PlaceWallLinePayload;
 import com.zottaks.clashcraft.network.StartRaidPayload;
+import com.zottaks.clashcraft.network.StartResearchPayload;
+import com.zottaks.clashcraft.network.TrainTroopPayload;
 import com.zottaks.clashcraft.network.UpgradeBuildingPayload;
 import com.zottaks.clashcraft.village.VillageAchievement;
 import net.minecraft.ChatFormatting;
@@ -53,6 +59,8 @@ public class RtsScreen extends Screen {
     private static final ItemStack ICON_INFO = new ItemStack(Items.BOOK);
     private static final ItemStack ICON_UPGRADE = new ItemStack(Items.ANVIL);
     private static final ItemStack ICON_REMOVE = new ItemStack(Items.BARRIER);
+    private static final ItemStack ICON_CAMPFIRE = new ItemStack(Items.CAMPFIRE);
+    private static final ItemStack ICON_LAB = new ItemStack(Items.BREWING_STAND);
 
     private static final int SHOP_CARD_W = 110;
     private static final int SHOP_CARD_H = 154;
@@ -70,6 +78,12 @@ public class RtsScreen extends Screen {
     private int achScroll = 0;
     private int achMaxScroll = 0;
     private Rect achPanelRect = null;
+
+    private boolean armyOpen = false;
+    private Rect armyPanelRect = null;
+
+    private boolean labOpen = false;
+    private Rect labPanelRect = null;
 
     private BuildingType placingType = null;
     private BlockPos ghostOrigin = null;
@@ -114,7 +128,14 @@ public class RtsScreen extends Screen {
     }
 
     private boolean isModalOpen() {
-        return shopOpen || achievementsOpen;
+        return shopOpen || achievementsOpen || armyOpen || labOpen;
+    }
+
+    private void closeAllModals() {
+        shopOpen = false;
+        achievementsOpen = false;
+        armyOpen = false;
+        labOpen = false;
     }
 
     public BuildingType getPlacingType() {
@@ -208,6 +229,8 @@ public class RtsScreen extends Screen {
         this.pendingTooltip = null;
         this.shopPanelRect = null;
         this.achPanelRect = null;
+        this.armyPanelRect = null;
+        this.labPanelRect = null;
 
         // 1. Floating world badges (hidden while modal is open)
         if (!isModalOpen()) {
@@ -234,11 +257,15 @@ public class RtsScreen extends Screen {
             }
         }
 
-        // 4. Shop / Achievements modal overlay
+        // 4. Shop / Achievements / Army / Laboratory modal overlay
         if (shopOpen) {
             renderShopModal(g, mouseX, mouseY);
         } else if (achievementsOpen) {
             renderAchievementsModal(g, mouseX, mouseY);
+        } else if (armyOpen) {
+            renderArmyModal(g, mouseX, mouseY);
+        } else if (labOpen) {
+            renderLabModal(g, mouseX, mouseY);
         }
 
         // 5. Top-center toast / hint banner (rendered above backdrop so feedback is visible)
@@ -488,6 +515,36 @@ public class RtsScreen extends Screen {
         uiBounds.add(centerRect);
         x += 33;
 
+        // Compact "Army" training button (once a Barracks or Army Camp is built)
+        if (ClientVillageData.hasArmyBuilding()) {
+            Component armyLabel = Component.translatable("gui.clashcraft.army");
+            int aw = Math.max(66, 24 + this.font.width(armyLabel) + 10);
+            Rect armyRect = new Rect(x, y, aw, 28);
+            boolean armyHover = !isModalOpen() && armyRect.contains(mouseX, mouseY);
+            CocUiStyle.drawGlossyButton(g, armyRect.x, armyRect.y, armyRect.w, armyRect.h,
+                    CocUiStyle.BTN_PURPLE, CocUiStyle.BTN_PURPLE_HOVER, armyHover, true);
+            g.renderItem(ICON_CAMPFIRE, armyRect.x + 5, armyRect.y + 5);
+            CocUiStyle.drawOutlinedString(g, this.font, armyLabel.getString(), armyRect.x + 23, armyRect.y + 9, 0xFFFFFFFF);
+            String capBadge = ClientVillageData.getArmyUsed() + "/" + ClientVillageData.getArmyCapacity();
+            CocUiStyle.drawBadge(g, this.font, armyRect.x + armyRect.w - 4, armyRect.y + 2, capBadge, 0xFF38BDF8, 0xFF0369A1);
+            if (!isModalOpen()) {
+                dynamicButtons.add(new ClickRegion(armyRect, true, () -> {
+                    playClick();
+                    openArmy();
+                }));
+                if (armyHover) {
+                    pendingTooltip = List.of(
+                            Component.translatable("gui.clashcraft.army").withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD)
+                                    .append(Component.literal(" (T)").withStyle(ChatFormatting.GRAY)),
+                            Component.translatable("gui.clashcraft.army.capacity",
+                                    ClientVillageData.getArmyUsed(), ClientVillageData.getArmyCapacity()).withStyle(ChatFormatting.AQUA)
+                    );
+                }
+            }
+            uiBounds.add(armyRect);
+            x += aw + 5;
+        }
+
         // Compact "Raid" wave trigger button (once Town Hall exists) so players can test defenses & CoC mobs
         if (ClientVillageData.getTownHallLevel() >= 1) {
             Rect raidRect = new Rect(x, y, 28, 28);
@@ -597,8 +654,10 @@ public class RtsScreen extends Screen {
         }
 
         boolean showCollect = !b.isBusy() && type.isCollector() && b.getStoredWhole() > 0;
+        boolean showArmyBtn = !b.isBusy() && b.getLevel() > 0 && (type.isBarracks() || type.isArmyCamp());
+        boolean showLabBtn = !b.isBusy() && b.getLevel() > 0 && type.isLaboratory();
         boolean showUpgrade = !b.isBusy() && type.isUpgradeable();
-        int count = 2 + (showCollect ? 1 : 0) + (showUpgrade ? 1 : 0);
+        int count = 2 + (showCollect ? 1 : 0) + (showArmyBtn ? 1 : 0) + (showLabBtn ? 1 : 0) + (showUpgrade ? 1 : 0);
         int totalW = count * btnW + (count - 1) * gap;
         int startX = centerX - totalW / 2;
         int bx = startX;
@@ -642,6 +701,44 @@ public class RtsScreen extends Screen {
                 }));
             }
             uiBounds.add(colRect);
+            bx += btnW + gap;
+        }
+
+        // 2b. Train / Army / Research action button for army buildings
+        if (showArmyBtn) {
+            Rect trainRect = new Rect(bx, btnY, btnW, btnH);
+            boolean trainHover = !showInfoPopup && trainRect.contains(mouseX, mouseY);
+            CocUiStyle.drawGlossyButton(g, trainRect.x, trainRect.y, btnW, btnH,
+                    CocUiStyle.BTN_PURPLE, CocUiStyle.BTN_PURPLE_HOVER, trainHover, true);
+            g.renderItem(type.isBarracks() ? ICON_SWORD : ICON_CAMPFIRE, trainRect.x + (btnW - 16) / 2, trainRect.y + 6);
+            CocUiStyle.drawOutlinedCenteredString(g, this.font,
+                    Component.translatable(type.isBarracks() ? "gui.clashcraft.train" : "gui.clashcraft.army"),
+                    trainRect.x + btnW / 2, trainRect.y + btnH - 15, 0xFFFFFFFF);
+            if (!showInfoPopup) {
+                dynamicButtons.add(new ClickRegion(trainRect, true, () -> {
+                    playClick();
+                    openArmy();
+                }));
+            }
+            uiBounds.add(trainRect);
+            bx += btnW + gap;
+        }
+        if (showLabBtn) {
+            Rect labRect = new Rect(bx, btnY, btnW, btnH);
+            boolean labHover = !showInfoPopup && labRect.contains(mouseX, mouseY);
+            CocUiStyle.drawGlossyButton(g, labRect.x, labRect.y, btnW, btnH,
+                    CocUiStyle.BTN_PURPLE, CocUiStyle.BTN_PURPLE_HOVER, labHover, true);
+            g.renderItem(ICON_LAB, labRect.x + (btnW - 16) / 2, labRect.y + 6);
+            CocUiStyle.drawOutlinedCenteredString(g, this.font,
+                    Component.translatable("gui.clashcraft.research"),
+                    labRect.x + btnW / 2, labRect.y + btnH - 15, 0xFFFFFFFF);
+            if (!showInfoPopup) {
+                dynamicButtons.add(new ClickRegion(labRect, true, () -> {
+                    playClick();
+                    openLab();
+                }));
+            }
+            uiBounds.add(labRect);
             bx += btnW + gap;
         }
 
@@ -777,6 +874,12 @@ public class RtsScreen extends Screen {
             g.drawString(this.font, Component.translatable("gui.clashcraft.no_upgrade"), sx, sy + 13, CocUiStyle.TEXT_DARK_MUTED, false);
         } else if (type.isWall()) {
             g.drawString(this.font, Component.translatable("gui.clashcraft.wall_bonus", Math.max(1, b.getLevel())), sx, sy, CocUiStyle.TEXT_DARK, false);
+        } else if (type.isArmyCamp()) {
+            g.drawString(this.font, Component.translatable("gui.clashcraft.camp_bonus", stats.housingCapacity()), sx, sy, 0xFF7E1594, false);
+        } else if (type.isBarracks()) {
+            g.drawString(this.font, Component.translatable("gui.clashcraft.barracks_bonus", Math.max(1, b.getLevel())), sx, sy, 0xFF8A5A00, false);
+        } else if (type.isLaboratory()) {
+            g.drawString(this.font, Component.translatable("gui.clashcraft.lab_bonus", Math.max(1, b.getLevel()) + 1), sx, sy, 0xFF0E5A8A, false);
         } else if (type.isDefense()) {
             g.drawString(this.font, Component.translatable("gui.clashcraft.defense_dmg", Math.round(stats.attackDamage())), sx, sy, 0xFF991B1B, false);
             g.drawString(this.font, Component.translatable("gui.clashcraft.defense_range", Math.round(stats.attackRange())), sx, sy + 12, 0xFF0E5A8A, false);
@@ -1073,6 +1176,9 @@ public class RtsScreen extends Screen {
         if (needsTh) {
             CocUiStyle.drawOutlinedCenteredString(g, this.font, Component.translatable("gui.clashcraft.need_th_first"),
                     x + w / 2, btnY + 7, 0xFFFCA5A5);
+        } else if (max <= 0) {
+            CocUiStyle.drawOutlinedCenteredString(g, this.font, Component.translatable("gui.clashcraft.requires_th", type.getUnlockTownHallLevel()),
+                    x + w / 2, btnY + 7, 0xFFFCA5A5);
         } else if (atLimit) {
             CocUiStyle.drawOutlinedCenteredString(g, this.font, Component.translatable("gui.clashcraft.shop.maxed"),
                     x + w / 2, btnY + 7, 0xFFE5E0D8);
@@ -1125,6 +1231,10 @@ public class RtsScreen extends Screen {
             ClientVillageData.pushFeedback("msg.clashcraft.err.need_th", List.of(), true);
             return;
         }
+        if (max <= 0) {
+            ClientVillageData.pushFeedback("msg.clashcraft.err.th_level", List.of(String.valueOf(type.getUnlockTownHallLevel())), true);
+            return;
+        }
         if (count >= max) {
             ClientVillageData.pushFeedback("msg.clashcraft.err.limit", List.of("key:building.clashcraft." + type.getId()), true);
             return;
@@ -1174,20 +1284,355 @@ public class RtsScreen extends Screen {
     }
 
     private void openShop(ShopCategory category) {
+        closeAllModals();
         this.shopCategory = category;
         this.shopScroll = 0;
         this.shopOpen = true;
-        this.achievementsOpen = false;
         this.showInfoPopup = false;
         cancelPlacement();
     }
 
     private void openAchievements() {
+        closeAllModals();
         this.achScroll = 0;
         this.achievementsOpen = true;
-        this.shopOpen = false;
         this.showInfoPopup = false;
         cancelPlacement();
+    }
+
+    private void openArmy() {
+        closeAllModals();
+        this.armyOpen = true;
+        this.showInfoPopup = false;
+        cancelPlacement();
+    }
+
+    private void openLab() {
+        closeAllModals();
+        this.labOpen = true;
+        this.showInfoPopup = false;
+        cancelPlacement();
+    }
+
+    // =========================================================================
+    // ARMY (BARRACKS TRAINING & CAMP OVERVIEW) MODAL
+    // =========================================================================
+    private void renderArmyModal(GuiGraphics g, int mouseX, int mouseY) {
+        g.fill(0, 0, this.width, this.height, 0x88000000);
+        long nowTick = ClientVillageData.getEstimatedServerTick();
+        TroopType[] troops = TroopType.values();
+        int cardGap = 8;
+        int cardW = Math.max(92, Math.min(118, (this.width - 70 - cardGap * (troops.length - 1)) / troops.length));
+        int pw = Math.min(this.width - 24, cardW * troops.length + cardGap * (troops.length - 1) + 28);
+        int ph = Math.min(this.height - 28, 294);
+        int px = (this.width - pw) / 2;
+        int py = (this.height - ph) / 2;
+        this.armyPanelRect = new Rect(px, py, pw, ph);
+
+        CocUiStyle.drawRoundedGradient(g, px, py, pw, ph, CocUiStyle.SHOP_FRAME_TOP, CocUiStyle.SHOP_FRAME_BOT, CocUiStyle.OUTLINE_DARK);
+        CocUiStyle.drawRoundedBox(g, px + 8, py + 32, pw - 16, ph - 40, CocUiStyle.SHOP_BODY_BG, 0xFF3E2D1C);
+
+        int used = ClientVillageData.getArmyUsed();
+        int cap = ClientVillageData.getArmyCapacity();
+        int qSpace = ClientVillageData.getQueueHousing();
+        int barracksCount = ClientVillageData.getCompletedBarracksCount();
+        Component title = qSpace > 0
+                ? Component.translatable("gui.clashcraft.army.title_queue", used, cap, qSpace)
+                : Component.translatable("gui.clashcraft.army.title", used, cap);
+        CocUiStyle.drawOutlinedString(g, this.font, title.getString(), px + 14, py + 11, 0xFFFFFFFF);
+        if (barracksCount > 1) {
+            String spd = String.format("×%.1f", 1.0 + 0.5 * (barracksCount - 1));
+            Component spdComp = Component.translatable("gui.clashcraft.army.speed", spd);
+            g.drawString(this.font, spdComp, px + pw - 36 - this.font.width(spdComp), py + 12, 0xFF86EFAC, true);
+        }
+
+        Rect closeRect = new Rect(px + pw - 28, py + 6, 20, 20);
+        boolean closeHover = closeRect.contains(mouseX, mouseY);
+        CocUiStyle.drawGlossyButton(g, closeRect.x, closeRect.y, 20, 20, CocUiStyle.BTN_RED, CocUiStyle.BTN_RED_HOVER, closeHover, true);
+        CocUiStyle.drawOutlinedCenteredString(g, this.font, "X", closeRect.x + 10, closeRect.y + 6, 0xFFFFFFFF);
+        dynamicButtons.add(new ClickRegion(closeRect, true, () -> {
+            playClick();
+            armyOpen = false;
+        }));
+
+        // 1. Active training queue bar
+        int qx = px + 14;
+        int qy = py + 40;
+        int qw = pw - 28;
+        int qh = 34;
+        CocUiStyle.drawRoundedBox(g, qx, qy, qw, qh, CocUiStyle.SHOP_BODY_INNER, 0xFF7D6B52);
+        List<TroopType> queue = ClientVillageData.getTrainingQueue();
+        if (queue.isEmpty()) {
+            Component empty = Component.translatable("gui.clashcraft.army.queue_empty");
+            g.drawString(this.font, empty, qx + (qw - this.font.width(empty)) / 2, qy + 13, CocUiStyle.TEXT_DARK_MUTED, false);
+        } else {
+            TroopType head = queue.get(0);
+            float prog = ClientVillageData.getTrainingProgress(nowTick);
+            int remSec = (int) Math.ceil(ClientVillageData.getTrainingRemainingTicks(nowTick) / 20.0);
+            int cx = qx + 6;
+            for (TroopType t : troops) {
+                int qc = ClientVillageData.getQueuedCount(t);
+                if (qc <= 0) continue;
+                String label = "×" + qc + (t == head ? " " + remSec + "s" : "");
+                int chipW = Math.max(46, 24 + this.font.width(label) + 6);
+                Rect chip = new Rect(cx, qy + 5, chipW, 24);
+                boolean ch = chip.contains(mouseX, mouseY);
+                CocUiStyle.drawRoundedGradient(g, chip.x, chip.y, chip.w, chip.h,
+                        ch ? 0xFFFEE2E2 : 0xFFFFF8E8, ch ? 0xFFFCA5A5 : 0xFFE6D5B8,
+                        ch ? 0xFFB91C1C : CocUiStyle.OUTLINE_DARK);
+                if (t == head && prog > 0.0F) {
+                    int fw = Math.round((chip.w - 4) * prog);
+                    g.fill(chip.x + 2, chip.y + chip.h - 4, chip.x + 2 + fw, chip.y + chip.h - 2, 0xFFC026D3);
+                }
+                g.renderItem(t.getIcon(), chip.x + 3, chip.y + 4);
+                g.drawString(this.font, label, chip.x + 21, chip.y + 8, CocUiStyle.TEXT_DARK, false);
+                TroopType cancelTarget = t;
+                dynamicButtons.add(new ClickRegion(chip, true, () -> {
+                    playClick();
+                    PacketDistributor.sendToServer(new CancelTrainPayload(cancelTarget));
+                }));
+                if (ch) {
+                    pendingTooltip = List.of(Component.translatable("gui.clashcraft.army.cancel_tip").withStyle(ChatFormatting.YELLOW));
+                }
+                cx += chipW + 5;
+            }
+        }
+
+        // 2. Four troop train cards
+        int cardY = qy + qh + 8;
+        int cardH = ph - (cardY - py) - 52;
+        int totalCardsW = cardW * troops.length + cardGap * (troops.length - 1);
+        int startX = px + (pw - totalCardsW) / 2;
+        int maxBarracks = ClientVillageData.getHighestBarracksLevel();
+        for (int i = 0; i < troops.length; i++) {
+            TroopType t = troops[i];
+            int cx = startX + i * (cardW + cardGap);
+            int lv = ClientVillageData.getTroopLevel(t);
+            TroopLevelStats st = t.getStats(lv);
+            boolean unlocked = maxBarracks >= t.getRequiredBarracksLevel();
+            boolean hasRoom = used + qSpace + t.getHousingSpace() <= cap;
+            boolean afford = ClientVillageData.canAfford(0L, st.trainElixirCost());
+            boolean canTrain = unlocked && barracksCount > 0 && hasRoom && afford;
+
+            Rect cardRect = new Rect(cx, cardY, cardW, cardH);
+            boolean hover = cardRect.contains(mouseX, mouseY);
+            CocUiStyle.drawRoundedGradient(g, cx, cardY, cardW, cardH,
+                    unlocked ? (hover ? 0xFFFFFFFF : CocUiStyle.CARD_BG_TOP) : CocUiStyle.CARD_BG_LOCKED,
+                    unlocked ? CocUiStyle.CARD_BG_BOT : 0xFFB8B0A4,
+                    hover && canTrain ? 0xFFD98B0A : 0xFF4A3621);
+
+            int stageH = Math.max(44, cardH - 86);
+            CocUiStyle.drawRoundedGradient(g, cx + 6, cardY + 6, cardW - 12, stageH,
+                    unlocked ? CocUiStyle.CARD_STAGE_TOP : CocUiStyle.CARD_STAGE_LOCKED,
+                    unlocked ? CocUiStyle.CARD_STAGE_BOT : 0xFF7B838A, 0xFF4F7594);
+            CocUiStyle.drawScaledItem(g, t.getIcon(), cx + (cardW - 32) / 2, cardY + 6 + (stageH - 32) / 2, 2.0F);
+
+            // Level badge (top-left) & housing space (top-right)
+            String lvTxt = String.valueOf(lv);
+            g.fill(cx + 8, cardY + 8, cx + 20, cardY + 19, 0xCC1E1B18);
+            g.drawString(this.font, lvTxt, cx + 11, cardY + 10, 0xFFFFE04A, false);
+            String spTxt = t.getHousingSpace() + "";
+            g.fill(cx + cardW - 21, cardY + 8, cx + cardW - 8, cardY + 19, 0xCC1E1B18);
+            g.drawString(this.font, spTxt, cx + cardW - 17, cardY + 10, 0xFF7DD3FC, false);
+
+            int ny = cardY + 6 + stageH + 5;
+            String name = t.getDisplayName().getString();
+            if (this.font.width(name) > cardW - 8) name = this.font.plainSubstrByWidth(name, cardW - 14) + "…";
+            g.drawString(this.font, name, cx + (cardW - this.font.width(name)) / 2, ny, CocUiStyle.TEXT_DARK, false);
+
+            String statLine = Math.round(st.maxHealth()) + " HP · " + (st.attackDamage() == Math.floor(st.attackDamage())
+                    ? String.valueOf((int) st.attackDamage()) : String.format("%.1f", st.attackDamage()));
+            g.drawString(this.font, statLine, cx + (cardW - this.font.width(statLine)) / 2, ny + 12, CocUiStyle.TEXT_DARK_MUTED, false);
+
+            int trainSec = ClientVillageData.getScaledTrainingSeconds(t);
+            Component timeLine = ClientVillageData.formatDuration(trainSec);
+            g.drawString(this.font, timeLine, cx + (cardW - this.font.width(timeLine)) / 2, ny + 23, 0xFF0E5A8A, false);
+
+            Rect btn = new Rect(cx + 6, cardY + cardH - 28, cardW - 12, 22);
+            boolean bh = btn.contains(mouseX, mouseY);
+            CocUiStyle.drawGlossyButton(g, btn.x, btn.y, btn.w, btn.h,
+                    unlocked ? (canTrain ? CocUiStyle.BTN_GREEN : CocUiStyle.BTN_DISABLED) : CocUiStyle.BTN_DISABLED,
+                    CocUiStyle.BTN_GREEN_HOVER, bh && canTrain, canTrain);
+            if (!unlocked) {
+                CocUiStyle.drawOutlinedCenteredString(g, this.font,
+                        Component.translatable("gui.clashcraft.requires_barracks", t.getRequiredBarracksLevel()),
+                        cx + cardW / 2, btn.y + 6, 0xFFFCA5A5);
+            } else {
+                Component cost = Component.translatable("gui.clashcraft.cost_elixir", st.trainElixirCost());
+                CocUiStyle.drawOutlinedCenteredString(g, this.font, cost, cx + cardW / 2, btn.y + 6,
+                        !hasRoom ? 0xFFFCA5A5 : (afford ? 0xFFF5D0FE : 0xFFFF8A8A));
+            }
+            if (unlocked) {
+                TroopType target = t;
+                dynamicButtons.add(new ClickRegion(btn, true, () -> {
+                    playClick();
+                    PacketDistributor.sendToServer(new TrainTroopPayload(target));
+                }));
+            }
+            if (hover) {
+                pendingTooltip = List.of(
+                        t.getDisplayName().copy().withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
+                                .append(Component.literal(" (Lv." + lv + ")").withStyle(ChatFormatting.YELLOW)),
+                        t.getDescription().copy().withStyle(ChatFormatting.GRAY),
+                        Component.translatable("gui.clashcraft.army.housing_tip", t.getHousingSpace()).withStyle(ChatFormatting.AQUA)
+                );
+            }
+        }
+
+        // 3. Ready troops strip at bottom (click to dismiss 1)
+        int ry = py + ph - 40;
+        CocUiStyle.drawRoundedBox(g, qx, ry, qw, 26, CocUiStyle.SHOP_BODY_INNER, 0xFF7D6B52);
+        Component readyLbl = Component.translatable("gui.clashcraft.army.ready");
+        g.drawString(this.font, readyLbl, qx + 6, ry + 9, CocUiStyle.TEXT_DARK, false);
+        int rx = qx + 12 + this.font.width(readyLbl);
+        boolean anyReady = false;
+        for (TroopType t : troops) {
+            int cnt = ClientVillageData.getTroopCount(t);
+            if (cnt <= 0) continue;
+            anyReady = true;
+            String txt = "×" + cnt + " −";
+            int cw = 22 + this.font.width(txt) + 6;
+            Rect rc = new Rect(rx, ry + 3, cw, 20);
+            boolean rh = rc.contains(mouseX, mouseY);
+            CocUiStyle.drawRoundedBox(g, rc.x, rc.y, rc.w, rc.h, rh ? 0xFFFECACA : 0xFFFFF8E8, 0xFF5C4730);
+            g.renderItem(t.getIcon(), rc.x + 2, rc.y + 2);
+            g.drawString(this.font, txt, rc.x + 20, rc.y + 6, rh ? 0xFF991B1B : CocUiStyle.TEXT_DARK, false);
+            TroopType dismissTarget = t;
+            dynamicButtons.add(new ClickRegion(rc, true, () -> {
+                playClick();
+                PacketDistributor.sendToServer(new DismissTroopPayload(dismissTarget));
+            }));
+            if (rh) {
+                pendingTooltip = List.of(Component.translatable("gui.clashcraft.army.dismiss_tip").withStyle(ChatFormatting.RED));
+            }
+            rx += cw + 5;
+        }
+        if (!anyReady) {
+            g.drawString(this.font, Component.translatable("gui.clashcraft.army.none_ready"), rx, ry + 9, CocUiStyle.TEXT_DARK_MUTED, false);
+        }
+    }
+
+    // =========================================================================
+    // LABORATORY (TROOP RESEARCH / UPGRADES) MODAL
+    // =========================================================================
+    private void renderLabModal(GuiGraphics g, int mouseX, int mouseY) {
+        g.fill(0, 0, this.width, this.height, 0x88000000);
+        long nowTick = ClientVillageData.getEstimatedServerTick();
+        TroopType[] troops = TroopType.values();
+        int cardGap = 8;
+        int cardW = Math.max(96, Math.min(122, (this.width - 70 - cardGap * (troops.length - 1)) / troops.length));
+        int pw = Math.min(this.width - 24, cardW * troops.length + cardGap * (troops.length - 1) + 28);
+        int ph = Math.min(this.height - 28, 258);
+        int px = (this.width - pw) / 2;
+        int py = (this.height - ph) / 2;
+        this.labPanelRect = new Rect(px, py, pw, ph);
+
+        CocUiStyle.drawRoundedGradient(g, px, py, pw, ph, 0xF52D4B6E, 0xF51A2E47, CocUiStyle.OUTLINE_DARK);
+        CocUiStyle.drawRoundedBox(g, px + 8, py + 32, pw - 16, ph - 40, CocUiStyle.SHOP_BODY_BG, 0xFF1F3652);
+
+        int labLevel = ClientVillageData.getLaboratoryLevel();
+        Component title = Component.translatable("gui.clashcraft.lab.title", labLevel);
+        CocUiStyle.drawOutlinedString(g, this.font, title.getString(), px + 14, py + 11, 0xFFFFFFFF);
+
+        Rect closeRect = new Rect(px + pw - 28, py + 6, 20, 20);
+        CocUiStyle.drawGlossyButton(g, closeRect.x, closeRect.y, 20, 20, CocUiStyle.BTN_RED, CocUiStyle.BTN_RED_HOVER, closeRect.contains(mouseX, mouseY), true);
+        CocUiStyle.drawOutlinedCenteredString(g, this.font, "X", closeRect.x + 10, closeRect.y + 6, 0xFFFFFFFF);
+        dynamicButtons.add(new ClickRegion(closeRect, true, () -> {
+            playClick();
+            labOpen = false;
+        }));
+
+        // Active research banner
+        int bx = px + 14;
+        int by = py + 40;
+        int bw = pw - 28;
+        int bh = 30;
+        TroopType researching = ClientVillageData.getResearchTroop();
+        CocUiStyle.drawRoundedBox(g, bx, by, bw, bh, CocUiStyle.SHOP_BODY_INNER, 0xFF5D6D80);
+        if (researching != null) {
+            float prog = ClientVillageData.getResearchProgress(nowTick);
+            int remSec = (int) Math.ceil(ClientVillageData.getResearchRemainingTicks(nowTick) / 20.0);
+            int nextLv = ClientVillageData.getTroopLevel(researching) + 1;
+            g.renderItem(researching.getIcon(), bx + 6, by + 7);
+            Component status = Component.translatable("gui.clashcraft.lab.active",
+                    researching.getDisplayName(), nextLv, ClientVillageData.formatDuration(remSec));
+            g.drawString(this.font, status, bx + 26, by + 6, 0xFF1E3A5F, false);
+            int barX = bx + 26;
+            int barW = bw - 34;
+            g.fill(barX, by + 18, barX + barW, by + 24, 0xFF334155);
+            g.fillGradient(barX, by + 18, barX + Math.round(barW * prog), by + 24, 0xFF38BDF8, 0xFFC026D3);
+        } else {
+            Component idle = Component.translatable("gui.clashcraft.lab.idle");
+            g.drawString(this.font, idle, bx + (bw - this.font.width(idle)) / 2, by + 11, CocUiStyle.TEXT_DARK_MUTED, false);
+        }
+
+        // 4 troop upgrade cards
+        int cardY = by + bh + 8;
+        int cardH = ph - (cardY - py) - 16;
+        int totalW = cardW * troops.length + cardGap * (troops.length - 1);
+        int startX = px + (pw - totalW) / 2;
+        for (int i = 0; i < troops.length; i++) {
+            TroopType t = troops[i];
+            int cx = startX + i * (cardW + cardGap);
+            int lv = ClientVillageData.getTroopLevel(t);
+            TroopLevelStats cur = t.getStats(lv);
+            TroopLevelStats next = t.getNextStats(lv);
+            boolean maxed = next == null;
+            boolean labOk = !maxed && labLevel >= next.requiredLabLevel();
+            boolean afford = !maxed && ClientVillageData.canAfford(0L, next.researchElixirCost());
+            boolean busy = researching != null;
+            boolean canStart = !maxed && labOk && afford && !busy;
+
+            CocUiStyle.drawRoundedGradient(g, cx, cardY, cardW, cardH,
+                    maxed ? CocUiStyle.CARD_BG_TOP : (labOk ? CocUiStyle.CARD_BG_TOP : CocUiStyle.CARD_BG_LOCKED),
+                    maxed ? 0xFFFEF3C7 : (labOk ? CocUiStyle.CARD_BG_BOT : 0xFFB8B0A4),
+                    0xFF2B4A6F);
+
+            int stageH = Math.max(40, cardH - 96);
+            CocUiStyle.drawRoundedGradient(g, cx + 6, cardY + 6, cardW - 12, stageH,
+                    0xFFCFFAFE, 0xFF67E8F9, 0xFF0E7490);
+            CocUiStyle.drawScaledItem(g, t.getIcon(), cx + (cardW - 32) / 2, cardY + 6 + (stageH - 32) / 2, 2.0F);
+
+            int ny = cardY + 6 + stageH + 5;
+            String name = t.getDisplayName().getString();
+            g.drawString(this.font, name, cx + (cardW - this.font.width(name)) / 2, ny, CocUiStyle.TEXT_DARK, false);
+            String lvLine = maxed ? ("Lv." + lv + " MAX") : ("Lv." + lv + " → " + next.level());
+            g.drawString(this.font, lvLine, cx + (cardW - this.font.width(lvLine)) / 2, ny + 11, maxed ? 0xFFB45309 : 0xFF0E5A8A, false);
+            if (!maxed) {
+                String hpLine = "HP " + Math.round(cur.maxHealth()) + "→" + Math.round(next.maxHealth());
+                String dmgLine = "DMG " + fmtDmg(cur.attackDamage()) + "→" + fmtDmg(next.attackDamage());
+                g.drawString(this.font, hpLine, cx + (cardW - this.font.width(hpLine)) / 2, ny + 22, 0xFF166534, false);
+                g.drawString(this.font, dmgLine, cx + (cardW - this.font.width(dmgLine)) / 2, ny + 32, 0xFF991B1B, false);
+            }
+
+            Rect btn = new Rect(cx + 6, cardY + cardH - 28, cardW - 12, 22);
+            boolean bhov = btn.contains(mouseX, mouseY);
+            CocUiStyle.drawGlossyButton(g, btn.x, btn.y, btn.w, btn.h,
+                    canStart ? CocUiStyle.BTN_GREEN : CocUiStyle.BTN_DISABLED,
+                    CocUiStyle.BTN_GREEN_HOVER, bhov && canStart, canStart);
+            if (maxed) {
+                CocUiStyle.drawOutlinedCenteredString(g, this.font, Component.translatable("gui.clashcraft.max_level"),
+                        cx + cardW / 2, btn.y + 6, 0xFFFFE04A);
+            } else if (!labOk) {
+                CocUiStyle.drawOutlinedCenteredString(g, this.font, Component.translatable("gui.clashcraft.requires_lab", next.requiredLabLevel()),
+                        cx + cardW / 2, btn.y + 6, 0xFFFCA5A5);
+            } else if (busy) {
+                CocUiStyle.drawOutlinedCenteredString(g, this.font, Component.translatable("gui.clashcraft.lab.busy"),
+                        cx + cardW / 2, btn.y + 6, 0xFFE2E8F0);
+            } else {
+                CocUiStyle.drawOutlinedCenteredString(g, this.font, Component.translatable("gui.clashcraft.cost_elixir", next.researchElixirCost()),
+                        cx + cardW / 2, btn.y + 6, afford ? 0xFFF5D0FE : 0xFFFF8A8A);
+                TroopType target = t;
+                dynamicButtons.add(new ClickRegion(btn, true, () -> {
+                    playClick();
+                    PacketDistributor.sendToServer(new StartResearchPayload(target));
+                }));
+            }
+        }
+    }
+
+    private static String fmtDmg(float v) {
+        return v == Math.floor(v) ? String.valueOf((int) v) : String.format("%.1f", v);
     }
 
     // =========================================================================
@@ -1439,6 +1884,56 @@ public class RtsScreen extends Screen {
                 }
             }
         }
+
+        // Active training badge above first completed Barracks
+        if (!ClientVillageData.getTrainingQueue().isEmpty()) {
+            for (BuildingInstance b : ClientVillageData.getBuildings()) {
+                if (b.getType().isBarracks() && b.getLevel() > 0 && !b.isBusy()) {
+                    double[] pos = RtsRaycast.projectToGui(b.getTopCenter(), this.width, this.height);
+                    if (pos != null && pos[1] >= 48 && pos[1] <= this.height - 68) {
+                        int bw = 62, bh = 18;
+                        int bx = (int) Math.round(pos[0]) - bw / 2;
+                        int by = (int) Math.round(pos[1]) - bh;
+                        float prog = ClientVillageData.getTrainingProgress(nowTick);
+                        int remSec = (int) Math.ceil(ClientVillageData.getTrainingRemainingTicks(nowTick) / 20.0);
+                        CocUiStyle.drawRoundedGradient(g, bx, by, bw, bh, 0xE628142E, 0xF0170B1C, CocUiStyle.OUTLINE_DARK);
+                        g.fill(bx + 3, by + bh - 5, bx + bw - 3, by + bh - 2, 0xFF3B1F45);
+                        g.fillGradient(bx + 3, by + bh - 5, bx + 3 + Math.round((bw - 6) * prog), by + bh - 2, 0xFFF06BF7, 0xFFA61DC2);
+                        CocUiStyle.drawOutlinedCenteredString(g, this.font,
+                                remSec + "s ×" + ClientVillageData.getTrainingQueue().size(), bx + bw / 2, by + 2, 0xFFF5D0FE);
+                        if (placingType == null) {
+                            Rect r = new Rect(bx, by, bw, bh);
+                            dynamicButtons.add(new ClickRegion(r, true, () -> { playClick(); openArmy(); }));
+                            uiBounds.add(r);
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+
+        // Active research badge above Laboratory
+        TroopType rt = ClientVillageData.getResearchTroop();
+        BuildingInstance lab = ClientVillageData.getLaboratory();
+        if (rt != null && lab != null && !lab.isBusy()) {
+            double[] pos = RtsRaycast.projectToGui(lab.getTopCenter(), this.width, this.height);
+            if (pos != null && pos[1] >= 48 && pos[1] <= this.height - 68) {
+                int bw = 64, bh = 18;
+                int bx = (int) Math.round(pos[0]) - bw / 2;
+                int by = (int) Math.round(pos[1]) - bh;
+                float prog = ClientVillageData.getResearchProgress(nowTick);
+                int remSec = (int) Math.ceil(ClientVillageData.getResearchRemainingTicks(nowTick) / 20.0);
+                CocUiStyle.drawRoundedGradient(g, bx, by, bw, bh, 0xE6122A3E, 0xF00B1B29, CocUiStyle.OUTLINE_DARK);
+                g.fill(bx + 3, by + bh - 5, bx + bw - 3, by + bh - 2, 0xFF1E3A5F);
+                g.fillGradient(bx + 3, by + bh - 5, bx + 3 + Math.round((bw - 6) * prog), by + bh - 2, 0xFF38BDF8, 0xFFC026D3);
+                CocUiStyle.drawOutlinedCenteredString(g, this.font, ClientVillageData.formatDuration(remSec), bx + bw / 2, by + 2, 0xFFBAE6FD);
+                if (placingType == null) {
+                    Rect r = new Rect(bx, by, bw, bh);
+                    dynamicButtons.add(new ClickRegion(r, true, () -> { playClick(); openLab(); }));
+                    uiBounds.add(r);
+                }
+            }
+        }
     }
 
     private void renderBanner(GuiGraphics g) {
@@ -1676,10 +2171,9 @@ public class RtsScreen extends Screen {
                         return true;
                     }
                 }
-                Rect activePanel = shopOpen ? shopPanelRect : achPanelRect;
+                Rect activePanel = shopOpen ? shopPanelRect : (achievementsOpen ? achPanelRect : (armyOpen ? armyPanelRect : labPanelRect));
                 if (activePanel != null && !activePanel.contains(mouseX, mouseY)) {
-                    shopOpen = false;
-                    achievementsOpen = false;
+                    closeAllModals();
                 }
             }
             return true;
@@ -1860,7 +2354,7 @@ public class RtsScreen extends Screen {
             }
             return true;
         }
-        if (showInfoPopup) {
+        if (showInfoPopup || armyOpen || labOpen) {
             return true;
         }
         if (scrollY != 0.0) {
@@ -1882,8 +2376,7 @@ public class RtsScreen extends Screen {
                 return true;
             }
             if (isModalOpen()) {
-                shopOpen = false;
-                achievementsOpen = false;
+                closeAllModals();
                 return true;
             }
             if (placingType != null) {
@@ -1899,6 +2392,24 @@ public class RtsScreen extends Screen {
                 shopOpen = false;
             } else {
                 openShop(shopCategory);
+            }
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_T && ClientVillageData.hasArmyBuilding()) {
+            playClick();
+            if (armyOpen) {
+                armyOpen = false;
+            } else {
+                openArmy();
+            }
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_L && ClientVillageData.getLaboratoryLevel() > 0) {
+            playClick();
+            if (labOpen) {
+                labOpen = false;
+            } else {
+                openLab();
             }
             return true;
         }
@@ -1931,6 +2442,9 @@ public class RtsScreen extends Screen {
                 achScroll = Math.min(achMaxScroll, achScroll + (ACH_ROW_H + ACH_ROW_GAP));
                 return true;
             }
+            return true;
+        }
+        if (armyOpen || labOpen) {
             return true;
         }
         if (keyCode == GLFW.GLFW_KEY_R) {

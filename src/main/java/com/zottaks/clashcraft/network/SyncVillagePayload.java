@@ -1,6 +1,7 @@
 package com.zottaks.clashcraft.network;
 
 import com.zottaks.clashcraft.ClashCraftMod;
+import com.zottaks.clashcraft.army.TroopType;
 import com.zottaks.clashcraft.building.BuildingInstance;
 import com.zottaks.clashcraft.client.ClientVillageData;
 import net.minecraft.network.FriendlyByteBuf;
@@ -26,8 +27,17 @@ public record SyncVillagePayload(
         long totalElixirCollected,
         int totalUpgradesCompleted,
         int totalDefenseKills,
+        int totalTroopsTrained,
         Set<String> claimedAchievements,
-        List<BuildingInstance> buildings
+        List<BuildingInstance> buildings,
+        int[] armyCounts,
+        int[] troopLevels,
+        List<TroopType> trainingQueue,
+        long trainingStartTick,
+        long trainingEndTick,
+        int researchTroopOrdinal,
+        long researchStartTick,
+        long researchEndTick
 ) implements CustomPacketPayload {
 
     public static final Type<SyncVillagePayload> TYPE = new Type<>(ClashCraftMod.id("sync_village"));
@@ -50,6 +60,7 @@ public record SyncVillagePayload(
         buf.writeVarLong(msg.totalElixirCollected);
         buf.writeVarInt(msg.totalUpgradesCompleted);
         buf.writeVarInt(msg.totalDefenseKills);
+        buf.writeVarInt(msg.totalTroopsTrained);
         buf.writeVarInt(msg.claimedAchievements.size());
         for (String id : msg.claimedAchievements) {
             buf.writeUtf(id, 64);
@@ -58,6 +69,20 @@ public record SyncVillagePayload(
         for (BuildingInstance b : msg.buildings) {
             b.writeToBuf(buf);
         }
+        int troopLen = TroopType.values().length;
+        for (int i = 0; i < troopLen; i++) {
+            buf.writeVarInt(i < msg.armyCounts.length ? msg.armyCounts[i] : 0);
+            buf.writeVarInt(i < msg.troopLevels.length ? msg.troopLevels[i] : 1);
+        }
+        buf.writeVarInt(msg.trainingQueue.size());
+        for (TroopType t : msg.trainingQueue) {
+            buf.writeVarInt(t.ordinal());
+        }
+        buf.writeVarLong(msg.trainingStartTick);
+        buf.writeVarLong(msg.trainingEndTick);
+        buf.writeVarInt(msg.researchTroopOrdinal);
+        buf.writeVarLong(msg.researchStartTick);
+        buf.writeVarLong(msg.researchEndTick);
     }
 
     private static SyncVillagePayload decode(FriendlyByteBuf buf) {
@@ -73,6 +98,7 @@ public record SyncVillagePayload(
         long totalElixir = buf.readVarLong();
         int totalUpgrades = buf.readVarInt();
         int totalKills = buf.readVarInt();
+        int totalTrained = buf.readVarInt();
         int achCount = buf.readVarInt();
         Set<String> claimed = new HashSet<>(Math.min(achCount, 128));
         for (int i = 0; i < achCount; i++) {
@@ -83,11 +109,32 @@ public record SyncVillagePayload(
         for (int i = 0; i < count; i++) {
             buildings.add(BuildingInstance.readFromBuf(buf));
         }
+        int troopLen = TroopType.values().length;
+        int[] armyCounts = new int[troopLen];
+        int[] troopLevels = new int[troopLen];
+        for (int i = 0; i < troopLen; i++) {
+            armyCounts[i] = Math.max(0, buf.readVarInt());
+            troopLevels[i] = Math.max(1, buf.readVarInt());
+        }
+        int qLen = Math.min(256, Math.max(0, buf.readVarInt()));
+        List<TroopType> queue = new ArrayList<>(qLen);
+        for (int i = 0; i < qLen; i++) {
+            TroopType t = TroopType.byOrdinal(buf.readVarInt());
+            if (t != null) queue.add(t);
+        }
+        long trainStart = buf.readVarLong();
+        long trainEnd = buf.readVarLong();
+        int researchOrd = buf.readVarInt();
+        long resStart = buf.readVarLong();
+        long resEnd = buf.readVarLong();
+
         return new SyncVillagePayload(
                 gold, elixir, emeralds, goldCap, elixirCap,
                 buildersTotal, buildersBusy, serverGameTime,
-                totalGold, totalElixir, totalUpgrades, totalKills,
-                claimed, buildings
+                totalGold, totalElixir, totalUpgrades, totalKills, totalTrained,
+                claimed, buildings,
+                armyCounts, troopLevels, queue, trainStart, trainEnd,
+                researchOrd, resStart, resEnd
         );
     }
 

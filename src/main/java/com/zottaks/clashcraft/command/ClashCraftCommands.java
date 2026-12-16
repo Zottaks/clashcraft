@@ -31,7 +31,9 @@ public final class ClashCraftCommands {
                                             village.getEmeralds(),
                                             village.getBuilderCount() - village.getBusyBuilders(),
                                             village.getBuilderCount(),
-                                            village.getBuildings().size()
+                                            village.getBuildings().size(),
+                                            village.getArmyUsed(),
+                                            village.getArmyCapacity()
                                     ), false);
                                     return 1;
                                 }))
@@ -118,6 +120,14 @@ public final class ClashCraftCommands {
                                         return 0;
                                     }
                                     ctx.getSource().sendSuccess(() -> Component.translatable("cmd.clashcraft.terraform"), false);
+                                    return 1;
+                                }))
+                        .then(Commands.literal("rebuild")
+                                .requires(src -> src.hasPermission(2))
+                                .executes(ctx -> {
+                                    ServerPlayer player = ctx.getSource().getPlayerOrException();
+                                    int count = VillageService.rebuildAllBuildings(player);
+                                    ctx.getSource().sendSuccess(() -> Component.translatable("cmd.clashcraft.rebuild", count), false);
                                     return 1;
                                 }))
                         .then(Commands.literal("clear")
