@@ -3,6 +3,7 @@ package com.zottaks.clashcraft.building;
 import com.zottaks.clashcraft.ClashCraftMod;
 import com.zottaks.clashcraft.config.ClashCraftConfig;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -133,6 +134,9 @@ public final class BuildingBuilder {
             BuildingBlueprints.Canvas canvas = BuildingBlueprints.build(building.getType(), building.getLevel());
             applyCanvas(level, building.getOrigin(), canvas);
         }
+        if (building.getType().isWall()) {
+            updateAdjacentWalls(level, building.getOrigin(), building.getType());
+        }
         spawnParticlesAndSound(level, building, true);
     }
 
@@ -147,10 +151,33 @@ public final class BuildingBuilder {
                 level.setBlock(floor, Blocks.GRASS_BLOCK.defaultBlockState(), SILENT_SET_FLAGS);
             }
         }
+        if (type.isWall()) {
+            updateAdjacentWalls(level, origin, type);
+        }
         var center = building.getCenter();
-        level.sendParticles(ParticleTypes.CLOUD, center.x, origin.getY() + 1.5, center.z, 24,
+        level.sendParticles(ParticleTypes.CLOUD, center.x, origin.getY() + 1.5, center.z, type.isWall() ? 8 : 24,
                 type.getSizeX() * 0.35, 0.8, type.getSizeZ() * 0.35, 0.04);
-        level.playSound(null, center.x, center.y, center.z, SoundEvents.WOOD_BREAK, SoundSource.BLOCKS, 1.0F, 0.8F);
+        level.playSound(null, center.x, center.y, center.z, SoundEvents.WOOD_BREAK, SoundSource.BLOCKS, 0.9F, 0.85F);
+    }
+
+    public static void updateAdjacentWalls(ServerLevel level, BlockPos origin, BuildingType type) {
+        int height = type.getMaxHeight() + 1;
+        for (Direction dir : Direction.Plane.HORIZONTAL) {
+            for (int dy = 0; dy <= height; dy++) {
+                BlockPos neighbor = origin.relative(dir).above(dy);
+                if (!level.isLoaded(neighbor)) {
+                    continue;
+                }
+                BlockState current = level.getBlockState(neighbor);
+                if (current.isAir()) {
+                    continue;
+                }
+                BlockState updated = Block.updateFromNeighbourShapes(current, level, neighbor);
+                if (!updated.isAir() && updated != current) {
+                    level.setBlock(neighbor, updated, SILENT_SET_FLAGS);
+                }
+            }
+        }
     }
 
     private static void clearBuildingVolume(ServerLevel level, BlockPos origin, BuildingType type) {
@@ -219,6 +246,17 @@ public final class BuildingBuilder {
     private static void spawnParticlesAndSound(ServerLevel level, BuildingInstance building, boolean completed) {
         var center = building.getCenter();
         BuildingType type = building.getType();
+        if (type.isWall()) {
+            level.sendParticles(ParticleTypes.CLOUD, center.x, building.getOrigin().getY() + 1.4, center.z, 6,
+                    0.28, 0.5, 0.28, 0.02);
+            var sound = switch (building.getLevel()) {
+                case 1 -> SoundEvents.WOOD_PLACE;
+                case 2 -> SoundEvents.STONE_PLACE;
+                default -> SoundEvents.DEEPSLATE_BRICKS_PLACE;
+            };
+            level.playSound(null, center.x, center.y, center.z, sound, SoundSource.BLOCKS, 0.85F, 1.05F);
+            return;
+        }
         if (completed) {
             level.sendParticles(ParticleTypes.HAPPY_VILLAGER, center.x, building.getOrigin().getY() + 2.0, center.z, 35,
                     type.getSizeX() * 0.45, building.getCurrentHeight() * 0.35, type.getSizeZ() * 0.45, 0.08);

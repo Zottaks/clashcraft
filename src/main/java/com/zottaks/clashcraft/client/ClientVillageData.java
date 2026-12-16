@@ -234,4 +234,35 @@ public final class ClientVillageData {
         }
         return sum;
     }
+
+    public static int getAvailableShopCount() {
+        int thLevel = getTownHallLevel();
+        int available = 0;
+        for (BuildingType type : BuildingType.values()) {
+            if (type != BuildingType.TOWN_HALL && thLevel < 1) {
+                continue;
+            }
+            if (countByType(type) < type.getMaxCount(thLevel)) {
+                available++;
+            }
+        }
+        return available;
+    }
+
+    public static int getAvailableShopCount(com.zottaks.clashcraft.building.ShopCategory category) {
+        int thLevel = getTownHallLevel();
+        int available = 0;
+        for (BuildingType type : BuildingType.values()) {
+            if (!type.matchesCategory(category)) {
+                continue;
+            }
+            if (type != BuildingType.TOWN_HALL && thLevel < 1) {
+                continue;
+            }
+            if (countByType(type) < type.getMaxCount(thLevel)) {
+                available++;
+            }
+        }
+        return available;
+    }
 }

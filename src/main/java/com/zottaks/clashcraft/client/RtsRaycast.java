@@ -85,6 +85,10 @@ public final class RtsRaycast {
             return null;
         }
         BlockPos hitPos = hit.getBlockPos();
+        if (type.isWall() && hit.getDirection().getAxis().isHorizontal()
+                && ClientVillageData.overlapsAny(hitPos, type)) {
+            hitPos = hitPos.relative(hit.getDirection());
+        }
         int groundY = BuildingBuilder.findGroundY(level, hitPos.getX(), hitPos.getY(), hitPos.getZ());
         if (groundY == Integer.MIN_VALUE) {
             groundY = hitPos.getY();

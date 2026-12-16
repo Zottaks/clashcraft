@@ -56,6 +56,10 @@ public class PlayerVillage {
     }
 
     public int getBuilderCount() {
+        return builderCount + countCompletedByType(BuildingType.BUILDER_HUT);
+    }
+
+    public int getBaseBuilderCount() {
         return builderCount;
     }
 
@@ -116,6 +120,16 @@ public class PlayerVillage {
         return count;
     }
 
+    public int countCompletedByType(BuildingType type) {
+        int count = 0;
+        for (BuildingInstance b : buildings) {
+            if (b.getType() == type && b.getLevel() > 0) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     public int getBusyBuilders() {
         int busy = 0;
         for (BuildingInstance b : buildings) {
@@ -127,7 +141,7 @@ public class PlayerVillage {
     }
 
     public boolean hasFreeBuilder() {
-        return getBusyBuilders() < builderCount;
+        return getBusyBuilders() < getBuilderCount();
     }
 
     public long getGoldCapacity() {

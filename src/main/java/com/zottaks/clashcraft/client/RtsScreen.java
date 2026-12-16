@@ -5,6 +5,7 @@ import com.zottaks.clashcraft.building.BuildingBuilder;
 import com.zottaks.clashcraft.building.BuildingInstance;
 import com.zottaks.clashcraft.building.BuildingLevelStats;
 import com.zottaks.clashcraft.building.BuildingType;
+import com.zottaks.clashcraft.building.ShopCategory;
 import com.zottaks.clashcraft.config.ClashCraftConfig;
 import com.zottaks.clashcraft.network.CollectAllPayload;
 import com.zottaks.clashcraft.network.CollectResourcePayload;
@@ -20,40 +21,40 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
 public class RtsScreen extends Screen {
-    private static final int COL_PANEL_BG = 0xD91A1612;
-    private static final int COL_PANEL_HEADER = 0xE62B2219;
-    private static final int COL_PANEL_BORDER = 0xFFB88A44;
-    private static final int COL_PANEL_BORDER_DIM = 0xFF5C4728;
-    private static final int COL_GOLD = 0xFFFACC15;
-    private static final int COL_ELIXIR = 0xFFE879F9;
-    private static final int COL_TEXT = 0xFFF5EFE6;
-    private static final int COL_MUTED = 0xFFB8AEA0;
-    private static final int COL_GREEN_BG = 0xE6216E39;
-    private static final int COL_GREEN_HOVER = 0xF22D8A4B;
-    private static final int COL_RED_BG = 0xE67F1D1D;
-    private static final int COL_RED_HOVER = 0xF2A62626;
-    private static final int COL_DISABLED_BG = 0xCC3A3530;
+    private static final int COL_GOLD = 0xFFFFE04A;
+    private static final int COL_ELIXIR = 0xFFF06BF7;
 
     private static final ItemStack ICON_GOLD = new ItemStack(Items.GOLD_INGOT);
     private static final ItemStack ICON_ELIXIR = new ItemStack(Items.AMETHYST_SHARD);
-    private static final ItemStack ICON_BUILDER = new ItemStack(Items.IRON_PICKAXE);
+    private static final ItemStack ICON_BUILDER = new ItemStack(Items.MACE);
+    private static final ItemStack ICON_SHOP = new ItemStack(Items.CHEST);
+    private static final ItemStack ICON_TH = new ItemStack(Items.RED_TERRACOTTA);
+    private static final ItemStack ICON_COMPASS = new ItemStack(Items.COMPASS);
+    private static final ItemStack ICON_INFO = new ItemStack(Items.BOOK);
+    private static final ItemStack ICON_UPGRADE = new ItemStack(Items.ANVIL);
+    private static final ItemStack ICON_REMOVE = new ItemStack(Items.BARRIER);
 
-    private static final int DOCK_CARD_W = 104;
-    private static final int DOCK_CARD_H = 60;
-    private static final int DOCK_GAP = 6;
-    private static final int DOCK_BOTTOM_MARGIN = 20;
+    private static final int SHOP_CARD_W = 110;
+    private static final int SHOP_CARD_H = 154;
+    private static final int SHOP_CARD_GAP = 8;
 
-    private static final int INSPECTOR_W = 216;
+    private boolean shopOpen = false;
+    private ShopCategory shopCategory = ShopCategory.ALL;
+    private int shopScroll = 0;
+    private int shopMaxScroll = 0;
+    private Rect shopPanelRect = null;
 
     private BuildingType placingType = null;
     private BlockPos ghostOrigin = null;
@@ -61,6 +62,7 @@ public class RtsScreen extends Screen {
 
     private UUID selectedBuildingId = null;
     private UUID hoveredBuildingId = null;
+    private boolean showInfoPopup = false;
 
     private UUID demolishConfirmId = null;
     private long demolishConfirmExpiresMs = 0L;
@@ -70,6 +72,9 @@ public class RtsScreen extends Screen {
     private boolean rightDraggedDistance = false;
     private double rightPressX;
     private double rightPressY;
+
+    private boolean leftDraggingWall = false;
+    private BlockPos lastPaintedWallPos = null;
 
     private final List<ClickRegion> dynamicButtons = new ArrayList<>();
     private final List<Rect> uiBounds = new ArrayList<>();
@@ -91,23 +96,23 @@ public class RtsScreen extends Screen {
     }
 
     public BuildingType getPlacingType() {
-        return placingType;
+        return shopOpen ? null : placingType;
     }
 
     public BlockPos getGhostOrigin() {
-        return ghostOrigin;
+        return shopOpen ? null : ghostOrigin;
     }
 
     public boolean isGhostValid() {
-        return ghostOrigin != null && ghostErrorKey == null;
+        return !shopOpen && ghostOrigin != null && ghostErrorKey == null;
     }
 
     public UUID getSelectedBuildingId() {
-        return selectedBuildingId;
+        return shopOpen ? null : selectedBuildingId;
     }
 
     public UUID getHoveredBuildingId() {
-        return hoveredBuildingId;
+        return shopOpen ? null : hoveredBuildingId;
     }
 
     @Override
@@ -117,7 +122,7 @@ public class RtsScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        // Intentionally empty: keep the orthographic 3D world crisp and unblurred.
+        // Keep the orthographic 3D world crisp and unblurred.
     }
 
     @Override
@@ -126,26 +131,30 @@ public class RtsScreen extends Screen {
         Minecraft mc = Minecraft.getInstance();
         long window = mc.getWindow().getWindow();
 
-        boolean forward = InputConstants.isKeyDown(window, GLFW.GLFW_KEY_W) || InputConstants.isKeyDown(window, GLFW.GLFW_KEY_UP);
-        boolean back = InputConstants.isKeyDown(window, GLFW.GLFW_KEY_S) || InputConstants.isKeyDown(window, GLFW.GLFW_KEY_DOWN);
-        boolean left = InputConstants.isKeyDown(window, GLFW.GLFW_KEY_A) || InputConstants.isKeyDown(window, GLFW.GLFW_KEY_LEFT);
-        boolean right = InputConstants.isKeyDown(window, GLFW.GLFW_KEY_D) || InputConstants.isKeyDown(window, GLFW.GLFW_KEY_RIGHT);
-        boolean rotLeft = InputConstants.isKeyDown(window, GLFW.GLFW_KEY_Q);
-        boolean rotRight = InputConstants.isKeyDown(window, GLFW.GLFW_KEY_E);
+        if (!shopOpen) {
+            boolean forward = InputConstants.isKeyDown(window, GLFW.GLFW_KEY_W) || InputConstants.isKeyDown(window, GLFW.GLFW_KEY_UP);
+            boolean back = InputConstants.isKeyDown(window, GLFW.GLFW_KEY_S) || InputConstants.isKeyDown(window, GLFW.GLFW_KEY_DOWN);
+            boolean left = InputConstants.isKeyDown(window, GLFW.GLFW_KEY_A) || InputConstants.isKeyDown(window, GLFW.GLFW_KEY_LEFT);
+            boolean right = InputConstants.isKeyDown(window, GLFW.GLFW_KEY_D) || InputConstants.isKeyDown(window, GLFW.GLFW_KEY_RIGHT);
+            boolean rotLeft = InputConstants.isKeyDown(window, GLFW.GLFW_KEY_Q);
+            boolean rotRight = InputConstants.isKeyDown(window, GLFW.GLFW_KEY_E);
 
-        if (ClashCraftConfig.CLIENT_SPEC.isLoaded() && ClashCraftConfig.CLIENT.edgePanning.get() && !middleDragging && !rightDragging) {
-            int margin = 10;
-            if (lastMouseX <= margin) left = true;
-            if (lastMouseX >= this.width - margin) right = true;
-            if (lastMouseY <= margin) forward = true;
-            if (lastMouseY >= this.height - margin) back = true;
+            if (ClashCraftConfig.CLIENT_SPEC.isLoaded() && ClashCraftConfig.CLIENT.edgePanning.get() && !middleDragging && !rightDragging) {
+                int margin = 10;
+                if (lastMouseX <= margin) left = true;
+                if (lastMouseX >= this.width - margin) right = true;
+                if (lastMouseY <= margin) forward = true;
+                if (lastMouseY >= this.height - margin) back = true;
+            }
+
+            RtsCameraController.tick(forward, back, left, right, rotLeft, rotRight);
+        } else {
+            RtsCameraController.tick(false, false, false, false, false, false);
         }
 
-        RtsCameraController.tick(forward, back, left, right, rotLeft, rotRight);
-
-        // Clear selection if the building was removed/cleared
         if (selectedBuildingId != null && ClientVillageData.findBuilding(selectedBuildingId) == null) {
             selectedBuildingId = null;
+            showInfoPopup = false;
         }
         if (demolishConfirmId != null && System.currentTimeMillis() > demolishConfirmExpiresMs) {
             demolishConfirmId = null;
@@ -159,28 +168,43 @@ public class RtsScreen extends Screen {
         this.dynamicButtons.clear();
         this.uiBounds.clear();
         this.pendingTooltip = null;
+        this.shopPanelRect = null;
 
-        // 1. Floating badges above buildings in world space (behind main HUD)
-        renderWorldBadges(g, mouseX, mouseY);
-
-        // 2. Top resource bar & exit button
-        renderTopBar(g, mouseX, mouseY);
-
-        // 3. Top-center banner (toast / no-TH hint / placement invalid reason)
-        renderBanner(g);
-
-        // 4. Right-side selected building inspector
-        BuildingInstance selected = ClientVillageData.findBuilding(selectedBuildingId);
-        if (selected != null) {
-            renderInspector(g, selected, mouseX, mouseY);
+        // 1. Floating world badges (hidden while Shop modal is open)
+        if (!shopOpen) {
+            renderWorldBadges(g, mouseX, mouseY);
         }
 
-        // 5. Bottom build dock + control hint line
-        renderBuildDock(g, mouseX, mouseY);
-        renderBottomHint(g);
+        // 2. Clash of Clans 2024 HUD perimeter
+        renderTopLeftProfile(g);
+        renderTopCenterBuilders(g, mouseX, mouseY);
+        renderTopRightResources(g, mouseX, mouseY);
+        renderBottomLeftControls(g, mouseX, mouseY);
+        renderBottomRightShopButton(g, mouseX, mouseY);
 
-        // 6. Update world hover/placement target if cursor is not over a UI panel
-        if (isOverUi(mouseX, mouseY)) {
+        // 3. Context bottom-center bar (placement or selected building)
+        BuildingInstance selected = ClientVillageData.findBuilding(selectedBuildingId);
+        if (!shopOpen) {
+            if (placingType != null) {
+                renderPlacementBar(g, mouseX, mouseY);
+            } else if (selected != null) {
+                renderSelectedBuildingBar(g, selected, mouseX, mouseY);
+                if (showInfoPopup) {
+                    renderInfoPopup(g, selected, mouseX, mouseY);
+                }
+            }
+        }
+
+        // 4. Shop modal overlay
+        if (shopOpen) {
+            renderShopModal(g, mouseX, mouseY);
+        }
+
+        // 5. Top-center toast / hint banner (rendered above Shop backdrop too so feedback is visible)
+        renderBanner(g);
+
+        // 6. Update world raycast target
+        if (shopOpen || showInfoPopup || isOverUi(mouseX, mouseY)) {
             hoveredBuildingId = null;
             ghostOrigin = null;
             ghostErrorKey = null;
@@ -194,6 +218,927 @@ public class RtsScreen extends Screen {
         }
     }
 
+    // =========================================================================
+    // TOP HUD (Clash of Clans 2024 layout)
+    // =========================================================================
+    private void renderTopLeftProfile(GuiGraphics g) {
+        Minecraft mc = Minecraft.getInstance();
+        String playerName = mc.player != null ? mc.player.getName().getString() : "Chief";
+        int thLevel = ClientVillageData.getTownHallLevel();
+        int totalBuildings = ClientVillageData.getBuildings().size();
+
+        int x = 8;
+        int y = 8;
+        int shieldSize = 30;
+        int boxW = Math.min(168, Math.max(126, shieldSize + this.font.width(playerName) + 18));
+        int boxH = 28;
+
+        // Nameplate backing
+        CocUiStyle.drawRoundedGradient(g, x + 12, y + 2, boxW - 12, boxH, 0xCC1E2630, 0xDE131820, CocUiStyle.OUTLINE_DARK);
+        g.fill(x + 26, y + 3, x + boxW - 2, y + 4, 0x33FFFFFF);
+
+        // Blue/gold CoC shield crest
+        CocUiStyle.drawGlossyButton(g, x, y, shieldSize, shieldSize, CocUiStyle.BTN_BLUE, CocUiStyle.BTN_BLUE, false, true);
+        if (thLevel > 0) {
+            CocUiStyle.drawOutlinedCenteredString(g, this.font, String.valueOf(thLevel), x + shieldSize / 2, y + 11, 0xFFFFF59D);
+        } else {
+            g.renderItem(ICON_TH, x + (shieldSize - 16) / 2, y + (shieldSize - 16) / 2);
+        }
+
+        // Player name + TH level subtitle
+        String clippedName = this.font.width(playerName) > boxW - 40
+                ? this.font.plainSubstrByWidth(playerName, boxW - 46) + "…"
+                : playerName;
+        CocUiStyle.drawOutlinedString(g, this.font, clippedName, x + shieldSize + 4, y + 6, 0xFFFFFFFF);
+        Component sub = thLevel > 0
+                ? Component.translatable("gui.clashcraft.th_short", thLevel)
+                : Component.translatable("gui.clashcraft.no_th_short");
+        g.drawString(this.font, sub, x + shieldSize + 4, y + 18, thLevel > 0 ? 0xFFFDE68A : 0xFFFCA5A5, true);
+        uiBounds.add(new Rect(x, y, boxW, shieldSize));
+
+        // Compact building counter chip below profile
+        Component countComp = Component.translatable("gui.clashcraft.buildings_count", totalBuildings);
+        int cw = this.font.width(countComp) + 14;
+        CocUiStyle.drawRoundedGradient(g, x + 6, y + shieldSize + 3, cw, 15, 0xC4231D18, 0xD616120F, CocUiStyle.OUTLINE_DARK);
+        g.drawString(this.font, countComp, x + 13, y + shieldSize + 7, 0xFFE6DDD0, true);
+        uiBounds.add(new Rect(x + 6, y + shieldSize + 3, cw, 15));
+    }
+
+    private void renderTopCenterBuilders(GuiGraphics g, int mouseX, int mouseY) {
+        int free = ClientVillageData.getBuildersFree();
+        int total = ClientVillageData.getBuildersTotal();
+        String countStr = free + "/" + total;
+        int w = 98;
+        int h = 24;
+        int x = (this.width - w) / 2;
+        int y = 9;
+
+        // Pill body
+        CocUiStyle.drawRoundedGradient(g, x + 8, y, w - 8, h, 0xD9241E1A, 0xE615110E, CocUiStyle.OUTLINE_DARK);
+        g.fill(x + 12, y + 1, x + w - 4, y + 2, 0x33FFFFFF);
+
+        // Overlapping hammer crest on left
+        int crest = 28;
+        CocUiStyle.drawGlossyButton(g, x - 4, y - 2, crest, crest, CocUiStyle.BTN_GOLD, CocUiStyle.BTN_GOLD, false, true);
+        g.renderItem(ICON_BUILDER, x - 4 + (crest - 16) / 2, y - 2 + (crest - 16) / 2);
+
+        // Label + numeric count
+        int textColor = free > 0 ? 0xFFFFFFFF : 0xFFFCA5A5;
+        CocUiStyle.drawOutlinedCenteredString(g, this.font, countStr, x + w / 2 + 1, y + 8, textColor);
+
+        // Green "+" button on right edge (opens Shop to Builder's Hut)
+        int plusSize = 20;
+        Rect plusRect = new Rect(x + w - plusSize - 2, y + 2, plusSize, plusSize);
+        boolean plusHover = !shopOpen && plusRect.contains(mouseX, mouseY);
+        CocUiStyle.drawGlossyButton(g, plusRect.x, plusRect.y, plusRect.w, plusRect.h,
+                CocUiStyle.BTN_GREEN, CocUiStyle.BTN_GREEN_HOVER, plusHover, true);
+        CocUiStyle.drawOutlinedCenteredString(g, this.font, "+", plusRect.x + plusSize / 2, plusRect.y + 6, 0xFFFFFFFF);
+        if (!shopOpen) {
+            dynamicButtons.add(new ClickRegion(plusRect, true, () -> {
+                playClick();
+                openShopFocused(ShopCategory.RESOURCES, BuildingType.BUILDER_HUT);
+            }));
+        }
+        uiBounds.add(new Rect(x - 4, y - 2, w + 6, crest));
+
+        if (!shopOpen && new Rect(x - 4, y - 2, w - plusSize + 2, crest).contains(mouseX, mouseY)) {
+            pendingTooltip = List.of(
+                    Component.translatable("gui.clashcraft.builders").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
+                    Component.literal(countStr).withStyle(free > 0 ? ChatFormatting.GREEN : ChatFormatting.RED)
+            );
+        }
+    }
+
+    private void renderTopRightResources(GuiGraphics g, int mouseX, int mouseY) {
+        int barW = 128;
+        int barH = 18;
+        int x = this.width - barW - 12;
+        int y = 9;
+
+        // Gold meter
+        CocUiStyle.drawResourceMeter(
+                g, this.font, x, y, barW, barH,
+                ClientVillageData.getGold(), ClientVillageData.getGoldCapacity(),
+                0xFFFFE54F, 0xFFD98B0A, 0xFFF5B81D, ICON_GOLD
+        );
+        Component goldMax = Component.translatable("gui.clashcraft.max_short", ClientVillageData.getGoldCapacity());
+        g.drawString(this.font, goldMax, x + 4, y + barH + 1, 0xCCFFF2B2, true);
+        uiBounds.add(new Rect(x, y - 3, barW + 6, barH + 11));
+
+        // Elixir meter
+        int ey = y + barH + 14;
+        CocUiStyle.drawResourceMeter(
+                g, this.font, x, ey, barW, barH,
+                ClientVillageData.getElixir(), ClientVillageData.getElixirCapacity(),
+                0xFFF472F8, 0xFFA21CAF, 0xFFD946EF, ICON_ELIXIR
+        );
+        Component elixirMax = Component.translatable("gui.clashcraft.max_short", ClientVillageData.getElixirCapacity());
+        g.drawString(this.font, elixirMax, x + 4, ey + barH + 1, 0xCCF5D0FE, true);
+        uiBounds.add(new Rect(x, ey - 3, barW + 6, barH + 11));
+
+        // Collect all button (when collectors hold resources)
+        int collectable = ClientVillageData.getTotalCollectable();
+        if (!shopOpen && collectable > 0) {
+            Component label = Component.translatable("gui.clashcraft.collect_all", collectable);
+            int cw = Math.max(106, this.font.width(label) + 18);
+            int ch = 22;
+            Rect colRect = new Rect(this.width - cw - 10, ey + barH + 14, cw, ch);
+            boolean hover = colRect.contains(mouseX, mouseY);
+            CocUiStyle.drawGlossyButton(g, colRect.x, colRect.y, colRect.w, colRect.h,
+                    CocUiStyle.BTN_GREEN, CocUiStyle.BTN_GREEN_HOVER, hover, true);
+            CocUiStyle.drawOutlinedCenteredString(g, this.font, label, colRect.x + cw / 2, colRect.y + 6, 0xFFFFFFFF);
+            dynamicButtons.add(new ClickRegion(colRect, true, () -> {
+                playClick();
+                PacketDistributor.sendToServer(CollectAllPayload.INSTANCE);
+            }));
+            uiBounds.add(colRect);
+        }
+    }
+
+    // =========================================================================
+    // BOTTOM CORNERS (Exit, Center, Help, big CoC 2024 Shop button)
+    // =========================================================================
+    private void renderBottomLeftControls(GuiGraphics g, int mouseX, int mouseY) {
+        int y = this.height - 38;
+        int x = 10;
+
+        // Exit button (crimson CoC button)
+        Component exitLabel = Component.translatable("gui.clashcraft.exit");
+        int ew = Math.max(60, this.font.width(exitLabel) + 18);
+        Rect exitRect = new Rect(x, y, ew, 28);
+        boolean exitHover = !shopOpen && exitRect.contains(mouseX, mouseY);
+        CocUiStyle.drawGlossyButton(g, exitRect.x, exitRect.y, exitRect.w, exitRect.h,
+                CocUiStyle.BTN_RED, CocUiStyle.BTN_RED_HOVER, exitHover, true);
+        CocUiStyle.drawOutlinedCenteredString(g, this.font, exitLabel, exitRect.x + ew / 2, exitRect.y + 9, 0xFFFFFFFF);
+        if (!shopOpen) {
+            dynamicButtons.add(new ClickRegion(exitRect, true, () -> {
+                playClick();
+                onClose();
+            }));
+        }
+        uiBounds.add(exitRect);
+        x += ew + 5;
+
+        // Center camera on Town Hall button
+        Rect centerRect = new Rect(x, y, 28, 28);
+        boolean centerHover = !shopOpen && centerRect.contains(mouseX, mouseY);
+        CocUiStyle.drawGlossyButton(g, centerRect.x, centerRect.y, centerRect.w, centerRect.h,
+                CocUiStyle.BTN_BLUE, CocUiStyle.BTN_BLUE_HOVER, centerHover, true);
+        g.renderItem(ICON_COMPASS, centerRect.x + 6, centerRect.y + 5);
+        if (!shopOpen) {
+            dynamicButtons.add(new ClickRegion(centerRect, true, () -> {
+                playClick();
+                RtsCameraController.centerOnVillageOrPlayer(false);
+            }));
+            if (centerHover) {
+                pendingTooltip = List.of(Component.translatable("gui.clashcraft.center").append(" (Space)"));
+            }
+        }
+        uiBounds.add(centerRect);
+        x += 33;
+
+        // Subtle "?" help button
+        Rect helpRect = new Rect(x, y, 22, 28);
+        boolean helpHover = !shopOpen && helpRect.contains(mouseX, mouseY);
+        CocUiStyle.drawGlossyButton(g, helpRect.x, helpRect.y, helpRect.w, helpRect.h,
+                CocUiStyle.BTN_TAB_IDLE, CocUiStyle.BTN_TAB_HOVER, helpHover, true);
+        CocUiStyle.drawOutlinedCenteredString(g, this.font, "?", helpRect.x + 11, helpRect.y + 9, 0xFFFFFFFF);
+        if (helpHover) {
+            pendingTooltip = List.of(Component.translatable("gui.clashcraft.hint_controls"));
+        }
+        uiBounds.add(helpRect);
+    }
+
+    private void renderBottomRightShopButton(GuiGraphics g, int mouseX, int mouseY) {
+        int w = 82;
+        int h = 50;
+        int x = this.width - w - 10;
+        int y = this.height - h - 10;
+        Rect rect = new Rect(x, y, w, h);
+        boolean hover = !shopOpen && rect.contains(mouseX, mouseY);
+
+        CocUiStyle.drawGlossyButton(g, x, y, w, h, CocUiStyle.BTN_ORANGE, CocUiStyle.BTN_ORANGE_HOVER, hover, true);
+        // Large centered chest icon
+        CocUiStyle.drawScaledItem(g, ICON_SHOP, x + (w - 24) / 2, y + 6, 1.5F);
+        // Bold label
+        CocUiStyle.drawOutlinedCenteredString(g, this.font, Component.translatable("gui.clashcraft.shop"), x + w / 2, y + h - 15, 0xFFFFFFFF);
+
+        // Red notification badge showing available building types
+        int available = ClientVillageData.getAvailableShopCount();
+        if (available > 0) {
+            CocUiStyle.drawBadge(g, this.font, x + w - 4, y + 3, String.valueOf(available), 0xFFFF4B4B, 0xFFB91C1C);
+        }
+
+        if (!shopOpen) {
+            dynamicButtons.add(new ClickRegion(rect, true, () -> {
+                playClick();
+                openShop(shopCategory);
+            }));
+        }
+        uiBounds.add(rect);
+    }
+
+    // =========================================================================
+    // BOTTOM-CENTER: SELECTED BUILDING BAR & INFO POPUP (CoC 2024 style)
+    // =========================================================================
+    private void renderSelectedBuildingBar(GuiGraphics g, BuildingInstance b, int mouseX, int mouseY) {
+        BuildingType type = b.getType();
+        int centerX = this.width / 2;
+        int btnW = 74;
+        int btnH = 44;
+        int gap = 6;
+        int btnY = this.height - btnH - 12;
+
+        // Floating building title right above the action bar
+        Component title = Component.empty()
+                .append(type.getDisplayName())
+                .append(" (")
+                .append(Component.translatable("gui.clashcraft.level", b.getLevel()))
+                .append(")");
+        int titleY = btnY - (b.isBusy() ? 32 : 16);
+        CocUiStyle.drawOutlinedCenteredString(g, this.font, title, centerX, titleY, 0xFFFFFFFF);
+
+        // If constructing/upgrading, show crisp CoC progress bar
+        if (b.isBusy()) {
+            long nowTick = ClientVillageData.getEstimatedServerTick();
+            float progress = b.getProgress(nowTick);
+            int remSec = (int) Math.ceil(b.getRemainingTicks(nowTick) / 20.0);
+            int pw = 176;
+            int ph = 15;
+            int px = centerX - pw / 2;
+            int py = btnY - 19;
+            CocUiStyle.drawRoundedGradient(g, px, py, pw, ph, 0xDD1F1A15, 0xEE120F0C, CocUiStyle.OUTLINE_DARK);
+            int fillW = Math.round((pw - 4) * progress);
+            if (fillW > 0) {
+                g.fillGradient(px + 2, py + 2, px + 2 + fillW, py + ph - 2, 0xFF7CE83A, 0xFF2E9910);
+                g.fill(px + 2, py + 2, px + 2 + fillW, py + 6, 0x44FFFFFF);
+            }
+            Component status = b.isInitialConstruction()
+                    ? Component.translatable("gui.clashcraft.building_status", ClientVillageData.formatDuration(remSec))
+                    : Component.translatable("gui.clashcraft.upgrading_status", b.getTargetLevel(), ClientVillageData.formatDuration(remSec));
+            CocUiStyle.drawOutlinedCenteredString(g, this.font, status, centerX, py + 4, 0xFFFFFFFF);
+            uiBounds.add(new Rect(px, py, pw, ph));
+        }
+
+        boolean showCollect = !b.isBusy() && type.isCollector() && b.getStoredWhole() > 0;
+        boolean showUpgrade = !b.isBusy();
+        int count = 2 + (showCollect ? 1 : 0) + (showUpgrade ? 1 : 0);
+        int totalW = count * btnW + (count - 1) * gap;
+        int startX = centerX - totalW / 2;
+        int bx = startX;
+
+        // 1. Info button
+        Rect infoRect = new Rect(bx, btnY, btnW, btnH);
+        boolean infoHover = !showInfoPopup && infoRect.contains(mouseX, mouseY);
+        CocUiStyle.drawGlossyButton(g, infoRect.x, infoRect.y, btnW, btnH,
+                CocUiStyle.BTN_BLUE, CocUiStyle.BTN_BLUE_HOVER, infoHover, true);
+        g.renderItem(ICON_INFO, infoRect.x + (btnW - 16) / 2, infoRect.y + 6);
+        CocUiStyle.drawOutlinedCenteredString(g, this.font, Component.translatable("gui.clashcraft.info"),
+                infoRect.x + btnW / 2, infoRect.y + btnH - 15, 0xFFFFFFFF);
+        if (!showInfoPopup) {
+            dynamicButtons.add(new ClickRegion(infoRect, true, () -> {
+                playClick();
+                showInfoPopup = true;
+            }));
+        }
+        uiBounds.add(infoRect);
+        bx += btnW + gap;
+
+        // 2. Collect button
+        if (showCollect) {
+            int stored = b.getStoredWhole();
+            boolean isGold = type.producesGold();
+            Rect colRect = new Rect(bx, btnY, btnW, btnH);
+            boolean colHover = !showInfoPopup && colRect.contains(mouseX, mouseY);
+            CocUiStyle.drawGlossyButton(g, colRect.x, colRect.y, btnW, btnH,
+                    isGold ? CocUiStyle.BTN_GOLD : CocUiStyle.BTN_PURPLE,
+                    isGold ? CocUiStyle.BTN_GOLD_HOVER : CocUiStyle.BTN_PURPLE_HOVER,
+                    colHover, true);
+            g.renderItem(isGold ? ICON_GOLD : ICON_ELIXIR, colRect.x + (btnW - 16) / 2, colRect.y + 5);
+            CocUiStyle.drawOutlinedCenteredString(g, this.font, "+" + stored, colRect.x + btnW / 2, colRect.y + 22, 0xFFFFFFFF);
+            g.drawCenteredString(this.font, Component.translatable("gui.clashcraft.collect_short"),
+                    colRect.x + btnW / 2, colRect.y + btnH - 12, 0xFFF5F5F5);
+            UUID id = b.getId();
+            if (!showInfoPopup) {
+                dynamicButtons.add(new ClickRegion(colRect, true, () -> {
+                    playClick();
+                    PacketDistributor.sendToServer(new CollectResourcePayload(id));
+                }));
+            }
+            uiBounds.add(colRect);
+            bx += btnW + gap;
+        }
+
+        // 3. Upgrade button
+        if (showUpgrade) {
+            Rect upRect = new Rect(bx, btnY, btnW, btnH);
+            BuildingLevelStats next = b.getNextStats();
+            if (next == null) {
+                CocUiStyle.drawGlossyButton(g, upRect.x, upRect.y, btnW, btnH,
+                        CocUiStyle.BTN_DISABLED, CocUiStyle.BTN_DISABLED, false, false);
+                CocUiStyle.drawOutlinedCenteredString(g, this.font, Component.translatable("gui.clashcraft.max_level"),
+                        upRect.x + btnW / 2, upRect.y + 17, 0xFFFFE04A);
+            } else {
+                int thLevel = ClientVillageData.getTownHallLevel();
+                boolean thOk = thLevel >= next.requiredTownHallLevel();
+                boolean builderOk = ClientVillageData.getBuildersFree() > 0;
+                boolean afford = ClientVillageData.canAfford(next.goldCost(), next.elixirCost());
+                boolean canUpgrade = thOk && builderOk && afford;
+                boolean upHover = !showInfoPopup && upRect.contains(mouseX, mouseY);
+
+                CocUiStyle.drawGlossyButton(g, upRect.x, upRect.y, btnW, btnH,
+                        CocUiStyle.BTN_GREEN, CocUiStyle.BTN_GREEN_HOVER, upHover && canUpgrade, canUpgrade);
+                g.renderItem(ICON_UPGRADE, upRect.x + (btnW - 16) / 2, upRect.y + 4);
+
+                Component topLine = !thOk
+                        ? Component.translatable("gui.clashcraft.requires_th", next.requiredTownHallLevel())
+                        : formatCompactCost(next.goldCost(), next.elixirCost());
+                int topColor = !thOk ? 0xFFFCA5A5 : (!afford ? 0xFFFF9B9B : (next.goldCost() > 0 && next.elixirCost() == 0 ? COL_GOLD : (next.elixirCost() > 0 && next.goldCost() == 0 ? COL_ELIXIR : 0xFFFFFFFF)));
+                CocUiStyle.drawOutlinedCenteredString(g, this.font, topLine, upRect.x + btnW / 2, upRect.y + 21, topColor);
+                g.drawCenteredString(this.font, Component.translatable("gui.clashcraft.upgrade_short"),
+                        upRect.x + btnW / 2, upRect.y + btnH - 12, canUpgrade ? 0xFFFFFFFF : 0xFFD4CFC7);
+
+                if (upHover && !showInfoPopup) {
+                    int scaledTicks = ClashCraftConfig.scaledBuildTicks(next.buildSeconds());
+                    Component timeComp = scaledTicks <= 0
+                            ? Component.translatable("gui.clashcraft.shop.instant")
+                            : ClientVillageData.formatDuration(Math.max(1, (scaledTicks + 19) / 20));
+                    pendingTooltip = List.of(
+                            Component.translatable("gui.clashcraft.upgrade", next.level()).withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD),
+                            formatCost(next.goldCost(), next.elixirCost()).copy().withStyle(afford ? ChatFormatting.YELLOW : ChatFormatting.RED)
+                                    .append(Component.literal(" • ").withStyle(ChatFormatting.DARK_GRAY))
+                                    .append(timeComp.copy().withStyle(ChatFormatting.AQUA))
+                    );
+                }
+
+                UUID id = b.getId();
+                if (!showInfoPopup) {
+                    dynamicButtons.add(new ClickRegion(upRect, true, () -> {
+                        playClick();
+                        PacketDistributor.sendToServer(new UpgradeBuildingPayload(id));
+                    }));
+                }
+            }
+            uiBounds.add(upRect);
+            bx += btnW + gap;
+        }
+
+        // 4. Demolish / Remove button
+        boolean confirming = b.getId().equals(demolishConfirmId);
+        Rect demRect = new Rect(bx, btnY, btnW, btnH);
+        boolean demHover = !showInfoPopup && demRect.contains(mouseX, mouseY);
+        CocUiStyle.drawGlossyButton(g, demRect.x, demRect.y, btnW, btnH,
+                confirming ? CocUiStyle.BTN_RED_HOVER : CocUiStyle.BTN_RED,
+                CocUiStyle.BTN_RED_HOVER, demHover, true);
+        g.renderItem(ICON_REMOVE, demRect.x + (btnW - 16) / 2, demRect.y + 6);
+        CocUiStyle.drawOutlinedCenteredString(g, this.font,
+                Component.translatable(confirming ? "gui.clashcraft.demolish_confirm" : "gui.clashcraft.demolish"),
+                demRect.x + btnW / 2, demRect.y + btnH - 15, confirming ? 0xFFFFF59D : 0xFFFFFFFF);
+        UUID id = b.getId();
+        if (!showInfoPopup) {
+            dynamicButtons.add(new ClickRegion(demRect, true, () -> {
+                playClick();
+                if (id.equals(demolishConfirmId)) {
+                    demolishConfirmId = null;
+                    PacketDistributor.sendToServer(new DemolishBuildingPayload(id));
+                } else {
+                    demolishConfirmId = id;
+                    demolishConfirmExpiresMs = System.currentTimeMillis() + 3200L;
+                }
+            }));
+        }
+        uiBounds.add(demRect);
+    }
+
+    private void renderInfoPopup(GuiGraphics g, BuildingInstance b, int mouseX, int mouseY) {
+        g.fill(0, 0, this.width, this.height, 0x66000000);
+        BuildingType type = b.getType();
+        int pw = Math.min(270, this.width - 30);
+        int innerW = pw - 24;
+        List<FormattedCharSequence> desc = this.font.split(type.getDescription(), innerW);
+        int ph = 136 + desc.size() * 10 + (type.isCollector() ? 22 : 0);
+        int px = (this.width - pw) / 2;
+        int py = (this.height - ph) / 2;
+
+        CocUiStyle.drawRoundedGradient(g, px, py, pw, ph, CocUiStyle.SHOP_FRAME_TOP, CocUiStyle.SHOP_FRAME_BOT, CocUiStyle.OUTLINE_DARK);
+        CocUiStyle.drawRoundedBox(g, px + 6, py + 28, pw - 12, ph - 34, CocUiStyle.SHOP_BODY_BG, 0xFF3E2D1C);
+
+        Component header = Component.empty().append(type.getDisplayName()).append(" • ")
+                .append(Component.translatable("gui.clashcraft.level_of", b.getLevel(), type.getMaxLevel()));
+        CocUiStyle.drawOutlinedCenteredString(g, this.font, header, px + pw / 2 - 6, py + 10, 0xFFFFFFFF);
+
+        Rect closeRect = new Rect(px + pw - 24, py + 5, 18, 18);
+        boolean closeHover = closeRect.contains(mouseX, mouseY);
+        CocUiStyle.drawGlossyButton(g, closeRect.x, closeRect.y, 18, 18, CocUiStyle.BTN_RED, CocUiStyle.BTN_RED_HOVER, closeHover, true);
+        CocUiStyle.drawOutlinedCenteredString(g, this.font, "×", closeRect.x + 9, closeRect.y + 4, 0xFFFFFFFF);
+        dynamicButtons.add(new ClickRegion(closeRect, true, () -> {
+            playClick();
+            showInfoPopup = false;
+        }));
+
+        // Icon stage + stats
+        int stageX = px + 14;
+        int stageY = py + 36;
+        CocUiStyle.drawRoundedGradient(g, stageX, stageY, 44, 44, CocUiStyle.CARD_STAGE_TOP, CocUiStyle.CARD_STAGE_BOT, 0xFF4A7CA5);
+        CocUiStyle.drawScaledItem(g, type.getIcon(), stageX + 6, stageY + 6, 2.0F);
+
+        int sx = stageX + 54;
+        int sy = stageY + 4;
+        BuildingLevelStats stats = b.getCurrentStats();
+        g.drawString(this.font, Component.translatable("gui.clashcraft.size", type.getSizeX(), type.getSizeZ()), sx, sy, CocUiStyle.TEXT_DARK_MUTED, false);
+        sy += 14;
+        if (type == BuildingType.TOWN_HALL) {
+            g.drawString(this.font, Component.translatable("gui.clashcraft.th_capacity", stats.goldCapacityBonus()), sx, sy, CocUiStyle.TEXT_DARK, false);
+        } else if (type == BuildingType.GOLD_STORAGE) {
+            g.drawString(this.font, Component.translatable("gui.clashcraft.capacity_bonus", stats.goldCapacityBonus()), sx, sy, 0xFF8A5A00, false);
+        } else if (type == BuildingType.ELIXIR_STORAGE) {
+            g.drawString(this.font, Component.translatable("gui.clashcraft.capacity_bonus", stats.elixirCapacityBonus()), sx, sy, 0xFF7E1594, false);
+        } else if (type.isBuilderHut()) {
+            g.drawString(this.font, Component.translatable("gui.clashcraft.builder_bonus"), sx, sy, 0xFF0E5A8A, false);
+        } else if (type.isWall()) {
+            g.drawString(this.font, Component.translatable("gui.clashcraft.wall_bonus", Math.max(1, b.getLevel())), sx, sy, CocUiStyle.TEXT_DARK, false);
+        } else if (type.isCollector()) {
+            int prodPerMin = (int) Math.round(ClashCraftConfig.scaledProductionPerMinute(stats.productionPerMinute()));
+            g.drawString(this.font, Component.translatable("gui.clashcraft.production", prodPerMin), sx, sy, CocUiStyle.TEXT_DARK, false);
+            sy += 13;
+            g.drawString(this.font, Component.translatable("gui.clashcraft.stored", b.getStoredWhole(), stats.internalStorage()),
+                    sx, sy, type.producesGold() ? 0xFF8A5A00 : 0xFF7E1594, false);
+            float fill = Math.max(0.0F, Math.min(1.0F, (float) b.getStoredWhole() / (float) Math.max(1, stats.internalStorage())));
+            int bw = pw - (sx - px) - 14;
+            g.fill(sx, sy + 12, sx + bw, sy + 17, 0xFF8A7A63);
+            g.fill(sx, sy + 12, sx + Math.round(bw * fill), sy + 17, type.producesGold() ? 0xFFD98B0A : 0xFFA21CAF);
+        }
+
+        int dy = stageY + 54 + (type.isCollector() ? 10 : 0);
+        for (FormattedCharSequence line : desc) {
+            g.drawString(this.font, line, px + 14, dy, CocUiStyle.TEXT_DARK_MUTED, false);
+            dy += 10;
+        }
+        uiBounds.add(new Rect(0, 0, this.width, this.height));
+    }
+
+    // =========================================================================
+    // BOTTOM-CENTER: PLACEMENT BAR
+    // =========================================================================
+    private void renderPlacementBar(GuiGraphics g, int mouseX, int mouseY) {
+        int count = ClientVillageData.countByType(placingType);
+        int max = placingType.getMaxCount(ClientVillageData.getTownHallLevel());
+        Component label = Component.empty()
+                .append(placingType.getDisplayName())
+                .append(" (" + count + "/" + max + ")");
+        Component btnText = Component.translatable(placingType.isWall() ? "gui.clashcraft.done" : "gui.clashcraft.cancel");
+
+        int cancelW = Math.max(66, this.font.width(btnText) + 18);
+        int barW = Math.max(190, 36 + this.font.width(label) + cancelW + 14);
+        int barH = 34;
+        int bx = (this.width - barW) / 2;
+        int by = this.height - barH - 18;
+
+        CocUiStyle.drawRoundedGradient(g, bx, by, barW, barH, 0xE62E2419, 0xF01C150E, CocUiStyle.OUTLINE_DARK);
+        g.renderItem(placingType.getIcon(), bx + 8, by + 9);
+        CocUiStyle.drawOutlinedString(g, this.font, label.getString(), bx + 28, by + 13, 0xFFFFFFFF);
+
+        Rect cancelRect = new Rect(bx + barW - cancelW - 6, by + 5, cancelW, 24);
+        boolean hover = cancelRect.contains(mouseX, mouseY);
+        CocUiStyle.drawGlossyButton(g, cancelRect.x, cancelRect.y, cancelW, 24,
+                CocUiStyle.BTN_RED, CocUiStyle.BTN_RED_HOVER, hover, true);
+        CocUiStyle.drawOutlinedCenteredString(g, this.font, btnText, cancelRect.x + cancelW / 2, cancelRect.y + 7, 0xFFFFFFFF);
+        dynamicButtons.add(new ClickRegion(cancelRect, true, () -> {
+            playClick();
+            cancelPlacement();
+        }));
+        uiBounds.add(new Rect(bx, by, barW, barH));
+
+        Component hint = Component.translatable(placingType.isWall() ? "gui.clashcraft.hint_placing_wall" : "gui.clashcraft.hint_placing");
+        CocUiStyle.drawOutlinedCenteredString(g, this.font, hint, this.width / 2, by + barH + 4, 0xFFE6DDD0);
+    }
+
+    // =========================================================================
+    // CLASH OF CLANS 2024 SHOP MODAL
+    // =========================================================================
+    private void renderShopModal(GuiGraphics g, int mouseX, int mouseY) {
+        // Soft backdrop dim
+        g.fill(0, 0, this.width, this.height, 0x7A000000);
+
+        int pw = Math.min(this.width - 20, 610);
+        int ph = Math.min(this.height - 56, 250);
+        int px = (this.width - pw) / 2;
+        int py = (this.height - ph) / 2 + 14;
+        this.shopPanelRect = new Rect(px, py, pw, ph);
+        uiBounds.add(new Rect(0, 0, this.width, this.height));
+
+        // Outer wooden CoC frame
+        CocUiStyle.drawRoundedGradient(g, px, py, pw, ph, CocUiStyle.SHOP_FRAME_TOP, CocUiStyle.SHOP_FRAME_BOT, CocUiStyle.OUTLINE_DARK);
+        g.fill(px + 3, py + 1, px + pw - 3, py + 2, 0x44FFFFFF);
+
+        // Header title
+        CocUiStyle.drawOutlinedString(g, this.font, Component.translatable("gui.clashcraft.shop.title").getString(), px + 14, py + 10, 0xFFFFE57F);
+
+        // Compact resource pills inside Shop header
+        int resRight = px + pw - 36;
+        String elStr = String.valueOf(ClientVillageData.getElixir());
+        int elW = 24 + this.font.width(elStr);
+        CocUiStyle.drawRoundedBox(g, resRight - elW, py + 6, elW, 18, 0xAA1F161D, CocUiStyle.OUTLINE_DARK);
+        g.renderItem(ICON_ELIXIR, resRight - elW + 2, py + 7);
+        g.drawString(this.font, elStr, resRight - elW + 19, py + 11, COL_ELIXIR, true);
+
+        int goRight = resRight - elW - 6;
+        String goStr = String.valueOf(ClientVillageData.getGold());
+        int goW = 24 + this.font.width(goStr);
+        CocUiStyle.drawRoundedBox(g, goRight - goW, py + 6, goW, 18, 0xAA211B0F, CocUiStyle.OUTLINE_DARK);
+        g.renderItem(ICON_GOLD, goRight - goW + 2, py + 7);
+        g.drawString(this.font, goStr, goRight - goW + 19, py + 11, COL_GOLD, true);
+
+        // Red glossy close button
+        Rect closeRect = new Rect(px + pw - 28, py + 5, 22, 20);
+        boolean closeHover = closeRect.contains(mouseX, mouseY);
+        CocUiStyle.drawGlossyButton(g, closeRect.x, closeRect.y, 22, 20, CocUiStyle.BTN_RED, CocUiStyle.BTN_RED_HOVER, closeHover, true);
+        CocUiStyle.drawOutlinedCenteredString(g, this.font, "×", closeRect.x + 11, closeRect.y + 5, 0xFFFFFFFF);
+        dynamicButtons.add(new ClickRegion(closeRect, true, () -> {
+            playClick();
+            shopOpen = false;
+        }));
+
+        // Category tabs
+        int tabY = py + 30;
+        int tabX = px + 12;
+        int tabH = 22;
+        for (ShopCategory cat : ShopCategory.values()) {
+            Component label = cat.getDisplayName();
+            int avail = ClientVillageData.getAvailableShopCount(cat);
+            int tw = Math.max(68, this.font.width(label) + (avail > 0 ? 30 : 20));
+            Rect tabRect = new Rect(tabX, tabY, tw, tabH);
+            boolean active = cat == shopCategory;
+            boolean hover = !active && tabRect.contains(mouseX, mouseY);
+            CocUiStyle.drawGlossyButton(g, tabRect.x, tabRect.y, tw, tabH,
+                    active ? CocUiStyle.BTN_TAB_ACTIVE : CocUiStyle.BTN_TAB_IDLE,
+                    CocUiStyle.BTN_TAB_HOVER, hover, true);
+            if (active) {
+                g.drawString(this.font, label, tabRect.x + 10, tabRect.y + 7, CocUiStyle.TEXT_DARK, false);
+            } else {
+                CocUiStyle.drawOutlinedString(g, this.font, label.getString(), tabRect.x + 10, tabRect.y + 6, 0xFFF5EFE6);
+            }
+            if (avail > 0) {
+                CocUiStyle.drawBadge(g, this.font, tabRect.x + tw - 10, tabRect.y + tabH / 2, String.valueOf(avail), 0xFFFF4B4B, 0xFFB91C1C);
+            }
+            ShopCategory targetCat = cat;
+            dynamicButtons.add(new ClickRegion(tabRect, true, () -> {
+                playClick();
+                shopCategory = targetCat;
+                shopScroll = 0;
+            }));
+            tabX += tw + 5;
+        }
+
+        // Warm parchment body tray
+        int bodyX = px + 8;
+        int bodyY = tabY + tabH - 2;
+        int bodyW = pw - 16;
+        int bodyH = ph - (bodyY - py) - 20;
+        CocUiStyle.drawRoundedBox(g, bodyX, bodyY, bodyW, bodyH, CocUiStyle.SHOP_BODY_BG, 0xFF3A2918);
+        g.fill(bodyX + 4, bodyY + 4, bodyX + bodyW - 4, bodyY + bodyH - 4, CocUiStyle.SHOP_BODY_INNER);
+
+        // Build filtered + sorted card list (available first, maxed/locked last)
+        List<BuildingType> items = getSortedShopItems(shopCategory);
+        int totalCardsW = items.size() * SHOP_CARD_W + Math.max(0, items.size() - 1) * SHOP_CARD_GAP;
+        int viewPad = 14;
+        int viewX = bodyX + viewPad;
+        int viewY = bodyY + 6;
+        int viewW = bodyW - viewPad * 2;
+        int viewH = bodyH - 12;
+        this.shopMaxScroll = Math.max(0, totalCardsW - viewW);
+        this.shopScroll = Mth.clamp(this.shopScroll, 0, this.shopMaxScroll);
+
+        int cardY = viewY + Math.max(0, (viewH - SHOP_CARD_H) / 2);
+        int cardH = Math.min(SHOP_CARD_H, viewH);
+        int thLevel = ClientVillageData.getTownHallLevel();
+
+        g.enableScissor(viewX, viewY, viewX + viewW, viewY + viewH);
+        try {
+            int startX = viewX - shopScroll + (totalCardsW < viewW ? (viewW - totalCardsW) / 2 : 0);
+            for (int i = 0; i < items.size(); i++) {
+                BuildingType type = items.get(i);
+                int cx = startX + i * (SHOP_CARD_W + SHOP_CARD_GAP);
+                if (cx + SHOP_CARD_W < viewX || cx > viewX + viewW) {
+                    continue;
+                }
+                renderShopCard(g, type, cx, cardY, SHOP_CARD_W, cardH, thLevel, viewX, viewX + viewW, mouseX, mouseY);
+            }
+        } finally {
+            g.disableScissor();
+        }
+
+        // Left / Right scroll arrows when overflowing
+        if (shopMaxScroll > 0) {
+            int arrowW = 18;
+            int arrowH = 44;
+            int arrowY = bodyY + (bodyH - arrowH) / 2;
+            if (shopScroll > 0) {
+                Rect leftRect = new Rect(bodyX + 2, arrowY, arrowW, arrowH);
+                boolean lh = leftRect.contains(mouseX, mouseY);
+                CocUiStyle.drawGlossyButton(g, leftRect.x, leftRect.y, arrowW, arrowH,
+                        CocUiStyle.BTN_ORANGE, CocUiStyle.BTN_ORANGE_HOVER, lh, true);
+                CocUiStyle.drawOutlinedCenteredString(g, this.font, "<", leftRect.x + arrowW / 2, leftRect.y + 17, 0xFFFFFFFF);
+                dynamicButtons.add(new ClickRegion(leftRect, true, () -> {
+                    playClick();
+                    shopScroll = Math.max(0, shopScroll - (SHOP_CARD_W + SHOP_CARD_GAP));
+                }));
+            }
+            if (shopScroll < shopMaxScroll) {
+                Rect rightRect = new Rect(bodyX + bodyW - arrowW - 2, arrowY, arrowW, arrowH);
+                boolean rh = rightRect.contains(mouseX, mouseY);
+                CocUiStyle.drawGlossyButton(g, rightRect.x, rightRect.y, arrowW, arrowH,
+                        CocUiStyle.BTN_ORANGE, CocUiStyle.BTN_ORANGE_HOVER, rh, true);
+                CocUiStyle.drawOutlinedCenteredString(g, this.font, ">", rightRect.x + arrowW / 2, rightRect.y + 17, 0xFFFFFFFF);
+                dynamicButtons.add(new ClickRegion(rightRect, true, () -> {
+                    playClick();
+                    shopScroll = Math.min(shopMaxScroll, shopScroll + (SHOP_CARD_W + SHOP_CARD_GAP));
+                }));
+            }
+        }
+
+        // Footer hint
+        g.drawCenteredString(this.font, Component.translatable("gui.clashcraft.shop.footer"),
+                px + pw / 2, py + ph - 14, 0xE6F0E4CE);
+    }
+
+    private void renderShopCard(
+            GuiGraphics g, BuildingType type,
+            int x, int y, int w, int h,
+            int thLevel, int clipLeft, int clipRight,
+            int mouseX, int mouseY
+    ) {
+        int count = ClientVillageData.countByType(type);
+        int max = type.getMaxCount(thLevel);
+        boolean needsTh = type != BuildingType.TOWN_HALL && thLevel < 1;
+        boolean atLimit = !needsTh && count >= max;
+        boolean available = !needsTh && !atLimit;
+        long gCost = type.getBuildGoldCost(count);
+        long eCost = type.getBuildElixirCost(count);
+        boolean afford = ClientVillageData.canAfford(gCost, eCost);
+        boolean builderOk = !type.requiresFreeBuilderToPlace() || ClientVillageData.getBuildersFree() > 0;
+        BuildingLevelStats lv1 = type.getStats(1);
+
+        int rx0 = Math.max(x, clipLeft);
+        int rx1 = Math.min(x + w, clipRight);
+        Rect clippedRect = new Rect(rx0, y, Math.max(0, rx1 - rx0), h);
+        boolean hover = available && clippedRect.contains(mouseX, mouseY);
+
+        // Card shell
+        int bgTop = available ? (hover ? 0xFFFFFFFF : CocUiStyle.CARD_BG_TOP) : CocUiStyle.CARD_BG_LOCKED;
+        int bgBot = available ? CocUiStyle.CARD_BG_BOT : 0xFFB8B0A4;
+        CocUiStyle.drawRoundedGradient(g, x, y, w, h, bgTop, bgBot, hover ? 0xFFD98B0A : 0xFF4A3621);
+
+        // Sky-blue showcase box
+        int stageH = Math.max(46, h - 84);
+        int stageX = x + 6;
+        int stageY = y + 6;
+        int stageW = w - 12;
+        CocUiStyle.drawRoundedGradient(g, stageX, stageY, stageW, stageH,
+                available ? CocUiStyle.CARD_STAGE_TOP : CocUiStyle.CARD_STAGE_LOCKED,
+                available ? CocUiStyle.CARD_STAGE_BOT : 0xFF7B838A,
+                0xFF4F7594);
+
+        // Big 2x scaled item icon centered on stage
+        CocUiStyle.drawScaledItem(g, type.getIcon(), stageX + (stageW - 32) / 2, stageY + (stageH - 32) / 2 + 2, 2.0F);
+
+        // Build time pill in top-left of showcase
+        int scaledTicks = ClashCraftConfig.scaledBuildTicks(lv1.buildSeconds());
+        Component timeComp = scaledTicks <= 0
+                ? Component.translatable("gui.clashcraft.shop.instant")
+                : ClientVillageData.formatDuration(Math.max(1, (scaledTicks + 19) / 20));
+        int tw = this.font.width(timeComp) + 6;
+        g.fill(stageX + 2, stageY + 2, stageX + 2 + tw, stageY + 12, 0xB818222B);
+        g.drawString(this.font, timeComp, stageX + 5, stageY + 3, scaledTicks <= 0 ? 0xFF86EFAC : 0xFFFFFFFF, false);
+
+        // Name
+        String name = type.getDisplayName().getString();
+        if (this.font.width(name) > w - 10) {
+            name = this.font.plainSubstrByWidth(name, w - 16) + "…";
+        }
+        int nameY = stageY + stageH + 6;
+        g.drawString(this.font, name, x + (w - this.font.width(name)) / 2, nameY, CocUiStyle.TEXT_DARK, false);
+
+        // Built counter
+        Component builtComp = Component.translatable("gui.clashcraft.shop.built", count, max);
+        g.drawString(this.font, builtComp, x + (w - this.font.width(builtComp)) / 2, nameY + 12,
+                atLimit ? 0xFF991B1B : CocUiStyle.TEXT_DARK_MUTED, false);
+
+        // Bottom glossy Buy / Price / Status button
+        int btnX = x + 6;
+        int btnY = y + h - 30;
+        int btnW = w - 12;
+        int btnH = 24;
+        boolean canClickBuy = available && afford && builderOk;
+        CocUiStyle.drawGlossyButton(g, btnX, btnY, btnW, btnH,
+                available ? (afford ? CocUiStyle.BTN_GREEN : CocUiStyle.BTN_DISABLED) : CocUiStyle.BTN_DISABLED,
+                CocUiStyle.BTN_GREEN_HOVER, hover && canClickBuy, available && afford);
+
+        if (needsTh) {
+            CocUiStyle.drawOutlinedCenteredString(g, this.font, Component.translatable("gui.clashcraft.need_th_first"),
+                    x + w / 2, btnY + 7, 0xFFFCA5A5);
+        } else if (atLimit) {
+            CocUiStyle.drawOutlinedCenteredString(g, this.font, Component.translatable("gui.clashcraft.shop.maxed"),
+                    x + w / 2, btnY + 7, 0xFFE5E0D8);
+        } else if (gCost <= 0 && eCost <= 0) {
+            CocUiStyle.drawOutlinedCenteredString(g, this.font, Component.translatable("gui.clashcraft.free"),
+                    x + w / 2, btnY + 7, 0xFFFFFFFF);
+        } else {
+            Component price = formatCompactCost(gCost, eCost);
+            int pColor = !afford ? 0xFFFF8A8A : (gCost > 0 && eCost == 0 ? 0xFFFFF59D : (eCost > 0 && gCost == 0 ? 0xFFF5D0FE : 0xFFFFFFFF));
+            CocUiStyle.drawOutlinedCenteredString(g, this.font, price, x + w / 2, btnY + 7, pColor);
+        }
+
+        if (clippedRect.w > 0) {
+            dynamicButtons.add(new ClickRegion(clippedRect, true, () -> onShopCardClicked(type)));
+            if (clippedRect.contains(mouseX, mouseY)) {
+                List<Component> tip = new ArrayList<>();
+                tip.add(type.getDisplayName().copy().withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
+                tip.add(type.getDescription().copy().withStyle(ChatFormatting.GRAY));
+                tip.add(Component.translatable("gui.clashcraft.size", type.getSizeX(), type.getSizeZ()).withStyle(ChatFormatting.DARK_GRAY));
+                if (type.isBuilderHut()) {
+                    tip.add(Component.translatable("gui.clashcraft.builder_bonus").withStyle(ChatFormatting.AQUA));
+                }
+                if (available && !builderOk) {
+                    tip.add(Component.translatable("gui.clashcraft.place_invalid_builders").withStyle(ChatFormatting.RED));
+                }
+                pendingTooltip = tip;
+            }
+        }
+    }
+
+    private void onShopCardClicked(BuildingType type) {
+        int thLevel = ClientVillageData.getTownHallLevel();
+        int count = ClientVillageData.countByType(type);
+        int max = type.getMaxCount(thLevel);
+        if (type != BuildingType.TOWN_HALL && thLevel < 1) {
+            ClientVillageData.pushFeedback("msg.clashcraft.err.need_th", List.of(), true);
+            return;
+        }
+        if (count >= max) {
+            ClientVillageData.pushFeedback("msg.clashcraft.err.limit", List.of("key:building.clashcraft." + type.getId()), true);
+            return;
+        }
+        long gCost = type.getBuildGoldCost(count);
+        long eCost = type.getBuildElixirCost(count);
+        if (!ClientVillageData.canAfford(gCost, eCost)) {
+            ClientVillageData.pushFeedback("msg.clashcraft.err.no_resources", List.of(), true);
+            return;
+        }
+        if (type.requiresFreeBuilderToPlace() && ClientVillageData.getBuildersFree() <= 0) {
+            ClientVillageData.pushFeedback("msg.clashcraft.err.no_builder", List.of(
+                    String.valueOf(ClientVillageData.getBuildersBusy()),
+                    String.valueOf(ClientVillageData.getBuildersTotal())
+            ), true);
+            return;
+        }
+        playClick();
+        shopOpen = false;
+        showInfoPopup = false;
+        selectedBuildingId = null;
+        demolishConfirmId = null;
+        placingType = type;
+    }
+
+    private List<BuildingType> getSortedShopItems(ShopCategory filter) {
+        int thLevel = ClientVillageData.getTownHallLevel();
+        List<BuildingType> list = new ArrayList<>();
+        for (BuildingType t : BuildingType.values()) {
+            if (t.matchesCategory(filter)) {
+                list.add(t);
+            }
+        }
+        list.sort(Comparator.comparingInt((BuildingType t) -> {
+            boolean needsTh = t != BuildingType.TOWN_HALL && thLevel < 1;
+            boolean atLimit = !needsTh && ClientVillageData.countByType(t) >= t.getMaxCount(thLevel);
+            if (t == BuildingType.TOWN_HALL && !atLimit) return 0;
+            if (!needsTh && !atLimit) return 1;
+            if (needsTh) return 2;
+            return 3;
+        }).thenComparingInt(Enum::ordinal));
+        return list;
+    }
+
+    private void openShop(ShopCategory category) {
+        this.shopCategory = category;
+        this.shopScroll = 0;
+        this.shopOpen = true;
+        this.showInfoPopup = false;
+        cancelPlacement();
+    }
+
+    private void openShopFocused(ShopCategory category, BuildingType target) {
+        openShop(category);
+        List<BuildingType> items = getSortedShopItems(category);
+        int idx = items.indexOf(target);
+        if (idx > 0) {
+            this.shopScroll = idx * (SHOP_CARD_W + SHOP_CARD_GAP);
+        }
+    }
+
+    // =========================================================================
+    // WORLD BADGES & TOP BANNER
+    // =========================================================================
+    private void renderWorldBadges(GuiGraphics g, int mouseX, int mouseY) {
+        long nowTick = ClientVillageData.getEstimatedServerTick();
+        for (BuildingInstance b : ClientVillageData.getBuildings()) {
+            if (!b.isBusy() && !(b.getType().isCollector() && b.getStoredWhole() >= 5)) {
+                continue;
+            }
+            double[] pos = RtsRaycast.projectToGui(b.getTopCenter(), this.width, this.height);
+            if (pos == null) {
+                continue;
+            }
+            int cx = (int) Math.round(pos[0]);
+            int cy = (int) Math.round(pos[1]);
+            if (cy < 48 || cy > this.height - 68) {
+                continue;
+            }
+
+            if (b.isBusy()) {
+                int bw = 66;
+                int bh = 18;
+                int bx = cx - bw / 2;
+                int by = cy - bh;
+                float progress = b.getProgress(nowTick);
+                int remSec = (int) Math.ceil(b.getRemainingTicks(nowTick) / 20.0);
+                Component timeText = ClientVillageData.formatDuration(remSec);
+
+                CocUiStyle.drawRoundedGradient(g, bx, by, bw, bh, 0xE6221C16, 0xF014100C, CocUiStyle.OUTLINE_DARK);
+                int barW = bw - 6;
+                int fillW = Math.round(barW * progress);
+                g.fill(bx + 3, by + bh - 6, bx + 3 + barW, by + bh - 3, 0xFF3B2F1E);
+                g.fillGradient(bx + 3, by + bh - 6, bx + 3 + fillW, by + bh - 3, 0xFF7CE83A, 0xFF2E9910);
+                CocUiStyle.drawOutlinedCenteredString(g, this.font, timeText, cx, by + 2, 0xFFFFF59D);
+            } else {
+                int stored = b.getStoredWhole();
+                boolean isGold = b.getType().producesGold();
+                String label = "+" + stored;
+                int bw = Math.max(48, 24 + this.font.width(label));
+                int bh = 22;
+                int bx = cx - bw / 2;
+                int by = cy - bh;
+                Rect rect = new Rect(bx, by, bw, bh);
+                boolean hover = placingType == null && rect.contains(mouseX, mouseY);
+
+                CocUiStyle.drawGlossyButton(g, bx, by, bw, bh,
+                        isGold ? CocUiStyle.BTN_GOLD : CocUiStyle.BTN_PURPLE,
+                        isGold ? CocUiStyle.BTN_GOLD_HOVER : CocUiStyle.BTN_PURPLE_HOVER,
+                        hover, true);
+                g.renderItem(isGold ? ICON_GOLD : ICON_ELIXIR, bx + 3, by + 2);
+                CocUiStyle.drawOutlinedString(g, this.font, label, bx + 20, by + 6, 0xFFFFFFFF);
+
+                if (placingType == null) {
+                    UUID id = b.getId();
+                    dynamicButtons.add(new ClickRegion(rect, true, () -> {
+                        playClick();
+                        PacketDistributor.sendToServer(new CollectResourcePayload(id));
+                    }));
+                    uiBounds.add(rect);
+                }
+            }
+        }
+    }
+
+    private void renderBanner(GuiGraphics g) {
+        Component text = null;
+        int topCol = 0xE63E2B0E;
+        int botCol = 0xE6281A07;
+        int textColor = 0xFFFFFFFF;
+
+        Component toast = ClientVillageData.getActiveToast();
+        if (toast != null) {
+            text = toast;
+            boolean err = ClientVillageData.isToastError();
+            int alpha = Math.max(50, Math.round(235 * ClientVillageData.getToastAlpha()));
+            topCol = (alpha << 24) | (err ? 0xD93838 : 0x3BA624);
+            botCol = (alpha << 24) | (err ? 0x8F1D1D : 0x226E12);
+        } else if (!shopOpen && placingType != null && ghostErrorKey != null) {
+            text = Component.translatable(ghostErrorKey);
+            topCol = 0xE6C62828;
+            botCol = 0xE67F1616;
+        } else if (!shopOpen && ClientVillageData.isSynced() && ClientVillageData.getTownHall() == null) {
+            text = Component.translatable("gui.clashcraft.hint_no_th");
+            topCol = 0xE6F59E0B;
+            botCol = 0xE6B45309;
+            textColor = 0xFFFFFBEB;
+        }
+
+        if (text == null) {
+            return;
+        }
+        int tw = this.font.width(text) + 22;
+        int th = 22;
+        int tx = (this.width - tw) / 2;
+        int ty = 40;
+        CocUiStyle.drawRoundedGradient(g, tx, ty, tw, th, topCol, botCol, CocUiStyle.OUTLINE_DARK);
+        g.fill(tx + 3, ty + 1, tx + tw - 3, ty + 2, 0x55FFFFFF);
+        CocUiStyle.drawOutlinedCenteredString(g, this.font, text, this.width / 2, ty + 7, textColor);
+    }
+
+    // =========================================================================
+    // WORLD CURSOR & INPUT
+    // =========================================================================
     private void updateWorldCursor(int mouseX, int mouseY) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) {
@@ -217,14 +1162,16 @@ public class RtsScreen extends Screen {
             return "gui.clashcraft.place_invalid_th";
         }
         int thLevel = ClientVillageData.getTownHallLevel();
-        if (ClientVillageData.countByType(type) >= type.getMaxCount(thLevel)) {
+        int count = ClientVillageData.countByType(type);
+        if (count >= type.getMaxCount(thLevel)) {
             return "gui.clashcraft.place_invalid_limit";
         }
-        if (ClientVillageData.getBuildersFree() <= 0) {
+        if (type.requiresFreeBuilderToPlace() && ClientVillageData.getBuildersFree() <= 0) {
             return "gui.clashcraft.place_invalid_builders";
         }
-        BuildingLevelStats lv1 = type.getStats(1);
-        if (!ClientVillageData.canAfford(lv1.goldCost(), lv1.elixirCost())) {
+        long gCost = type.getBuildGoldCost(count);
+        long eCost = type.getBuildElixirCost(count);
+        if (!ClientVillageData.canAfford(gCost, eCost)) {
             return "gui.clashcraft.place_invalid_resources";
         }
         if (ClientVillageData.overlapsAny(origin, type)) {
@@ -237,448 +1184,21 @@ public class RtsScreen extends Screen {
         return null;
     }
 
-    private void renderWorldBadges(GuiGraphics g, int mouseX, int mouseY) {
-        long nowTick = ClientVillageData.getEstimatedServerTick();
-        for (BuildingInstance b : ClientVillageData.getBuildings()) {
-            if (!b.isBusy() && !(b.getType().isCollector() && b.getStoredWhole() >= 5)) {
-                continue;
-            }
-            double[] pos = RtsRaycast.projectToGui(b.getTopCenter(), this.width, this.height);
-            if (pos == null) {
-                continue;
-            }
-            int cx = (int) Math.round(pos[0]);
-            int cy = (int) Math.round(pos[1]);
-            if (cy < 42 || cy > this.height - DOCK_CARD_H - 36) {
-                continue;
-            }
-
-            if (b.isBusy()) {
-                int bw = 64;
-                int bh = 18;
-                int bx = cx - bw / 2;
-                int by = cy - bh;
-                float progress = b.getProgress(nowTick);
-                int remSec = (int) Math.ceil(b.getRemainingTicks(nowTick) / 20.0);
-                Component timeText = ClientVillageData.formatDuration(remSec);
-
-                g.fill(bx, by, bx + bw, by + bh, 0xD91A1612);
-                g.renderOutline(bx, by, bw, bh, 0xFFF59E0B);
-                int barW = bw - 6;
-                int fillW = Math.round(barW * progress);
-                g.fill(bx + 3, by + bh - 6, bx + 3 + barW, by + bh - 3, 0xFF3B2F1E);
-                g.fill(bx + 3, by + bh - 6, bx + 3 + fillW, by + bh - 3, 0xFF22C55E);
-                g.drawCenteredString(this.font, timeText, cx, by + 2, 0xFFFDE68A);
-            } else {
-                int stored = b.getStoredWhole();
-                boolean isGold = b.getType().producesGold();
-                String label = "+" + stored;
-                int bw = Math.max(46, 24 + this.font.width(label));
-                int bh = 20;
-                int bx = cx - bw / 2;
-                int by = cy - bh;
-                Rect rect = new Rect(bx, by, bw, bh);
-                boolean hover = rect.contains(mouseX, mouseY) && placingType == null;
-
-                int border = isGold ? COL_GOLD : COL_ELIXIR;
-                int bg = hover ? (isGold ? 0xF0524010 : 0xF0541862) : 0xDE1E1915;
-                g.fill(bx, by, bx + bw, by + bh, bg);
-                g.renderOutline(bx, by, bw, bh, border);
-                g.renderItem(isGold ? ICON_GOLD : ICON_ELIXIR, bx + 3, by + 2);
-                g.drawString(this.font, label, bx + 20, by + 6, border, true);
-
-                if (placingType == null) {
-                    UUID id = b.getId();
-                    dynamicButtons.add(new ClickRegion(rect, true, () -> {
-                        playClick();
-                        PacketDistributor.sendToServer(new CollectResourcePayload(id));
-                    }));
-                    uiBounds.add(rect);
-                }
-            }
-        }
+    private void cancelPlacement() {
+        placingType = null;
+        ghostOrigin = null;
+        ghostErrorKey = null;
+        leftDraggingWall = false;
+        lastPaintedWallPos = null;
     }
 
-    private void renderTopBar(GuiGraphics g, int mouseX, int mouseY) {
-        int y = 8;
-        int x = 10;
-
-        // Gold pill
-        x += drawResourcePill(g, x, y, ICON_GOLD, ClientVillageData.getGold(), ClientVillageData.getGoldCapacity(), COL_GOLD) + 8;
-        // Elixir pill
-        x += drawResourcePill(g, x, y, ICON_ELIXIR, ClientVillageData.getElixir(), ClientVillageData.getElixirCapacity(), COL_ELIXIR) + 8;
-        // Builders pill
-        int free = ClientVillageData.getBuildersFree();
-        int total = ClientVillageData.getBuildersTotal();
-        String bText = free + " / " + total;
-        int bw = 30 + this.font.width(bText);
-        int bh = 26;
-        g.fill(x, y, x + bw, y + bh, COL_PANEL_BG);
-        g.renderOutline(x, y, bw, bh, free > 0 ? COL_PANEL_BORDER : 0xFFEF4444);
-        g.renderItem(ICON_BUILDER, x + 5, y + 5);
-        g.drawString(this.font, bText, x + 24, y + 9, free > 0 ? 0xFF86EFAC : 0xFFFCA5A5, true);
-        uiBounds.add(new Rect(x, y, bw, bh));
-        x += bw + 8;
-
-        // Collect all button (visible when any collector has resources)
-        int collectable = ClientVillageData.getTotalCollectable();
-        if (collectable > 0) {
-            Component label = Component.translatable("gui.clashcraft.collect_all");
-            int cw = Math.max(82, this.font.width(label) + 18);
-            Rect rect = new Rect(x, y, cw, bh);
-            boolean hover = rect.contains(mouseX, mouseY);
-            g.fill(rect.x, rect.y, rect.x + rect.w, rect.y + rect.h, hover ? COL_GREEN_HOVER : COL_GREEN_BG);
-            g.renderOutline(rect.x, rect.y, rect.w, rect.h, 0xFF86EFAC);
-            g.drawCenteredString(this.font, label, rect.x + rect.w / 2, rect.y + 9, COL_TEXT);
-            dynamicButtons.add(new ClickRegion(rect, true, () -> {
-                playClick();
-                PacketDistributor.sendToServer(CollectAllPayload.INSTANCE);
-            }));
-            uiBounds.add(rect);
-        }
-
-        // Top-right exit button
-        Component exitLabel = Component.translatable("gui.clashcraft.exit");
-        int ew = Math.max(76, this.font.width(exitLabel) + 18);
-        Rect exitRect = new Rect(this.width - ew - 10, y, ew, bh);
-        boolean exitHover = exitRect.contains(mouseX, mouseY);
-        g.fill(exitRect.x, exitRect.y, exitRect.x + exitRect.w, exitRect.y + exitRect.h, exitHover ? COL_RED_HOVER : COL_PANEL_BG);
-        g.renderOutline(exitRect.x, exitRect.y, exitRect.w, exitRect.h, exitHover ? 0xFFFCA5A5 : COL_PANEL_BORDER);
-        g.drawCenteredString(this.font, exitLabel, exitRect.x + exitRect.w / 2, exitRect.y + 9, COL_TEXT);
-        dynamicButtons.add(new ClickRegion(exitRect, true, () -> {
-            playClick();
-            onClose();
-        }));
-        uiBounds.add(exitRect);
-    }
-
-    private int drawResourcePill(GuiGraphics g, int x, int y, ItemStack icon, long value, long cap, int color) {
-        String text = value + " / " + cap;
-        int w = Math.max(118, 30 + this.font.width(text));
-        int h = 26;
-        g.fill(x, y, x + w, y + h, COL_PANEL_BG);
-        g.renderOutline(x, y, w, h, COL_PANEL_BORDER);
-
-        float ratio = Math.max(0.0F, Math.min(1.0F, (float) value / (float) Math.max(1L, cap)));
-        int barX = x + 24;
-        int barY = y + h - 6;
-        int barW = w - 30;
-        g.fill(barX, barY, barX + barW, barY + 3, 0xFF332B22);
-        g.fill(barX, barY, barX + Math.round(barW * ratio), barY + 3, color);
-
-        g.renderItem(icon, x + 5, y + 5);
-        g.drawString(this.font, text, barX, y + 6, color, true);
-        uiBounds.add(new Rect(x, y, w, h));
-        return w;
-    }
-
-    private void renderBanner(GuiGraphics g) {
-        Component text = null;
-        int bg = 0xD9292014;
-        int border = COL_PANEL_BORDER;
-        int textColor = COL_TEXT;
-
-        Component toast = ClientVillageData.getActiveToast();
-        if (toast != null) {
-            text = toast;
-            boolean err = ClientVillageData.isToastError();
-            int alpha = Math.max(40, Math.round(225 * ClientVillageData.getToastAlpha()));
-            bg = (alpha << 24) | (err ? 0x5C1515 : 0x154A28);
-            border = (alpha << 24) | (err ? 0xF87171 : 0x4ADE80);
-        } else if (placingType != null && ghostErrorKey != null) {
-            text = Component.translatable(ghostErrorKey);
-            bg = 0xD95C1515;
-            border = 0xFFF87171;
-        } else if (ClientVillageData.isSynced() && ClientVillageData.getTownHall() == null) {
-            text = Component.translatable("gui.clashcraft.hint_no_th");
-            bg = 0xD93E2B0E;
-            border = COL_GOLD;
-            textColor = 0xFFFEF08A;
-        }
-
-        if (text == null) {
-            return;
-        }
-        int tw = this.font.width(text) + 22;
-        int th = 22;
-        int tx = (this.width - tw) / 2;
-        int ty = 42;
-        g.fill(tx, ty, tx + tw, ty + th, bg);
-        g.renderOutline(tx, ty, tw, th, border);
-        g.drawCenteredString(this.font, text, this.width / 2, ty + 7, textColor);
-    }
-
-    private void renderInspector(GuiGraphics g, BuildingInstance b, int mouseX, int mouseY) {
-        BuildingType type = b.getType();
-        int px = this.width - INSPECTOR_W - 10;
-        int py = 46;
-        int innerX = px + 10;
-        int innerW = INSPECTOR_W - 20;
-
-        List<FormattedCharSequence> descLines = this.font.split(type.getDescription(), innerW);
-        int ph = 156 + descLines.size() * 10;
-        if (type.isCollector()) {
-            ph += 28;
-            if (!b.isBusy() && b.getStoredWhole() > 0) {
-                ph += 26;
+    private boolean isOverUi(double mx, double my) {
+        for (Rect r : uiBounds) {
+            if (r.contains(mx, my)) {
+                return true;
             }
         }
-        if (b.isBusy()) {
-            ph += 14;
-        } else if (b.getNextStats() != null) {
-            ph += 14;
-        }
-
-        Rect panelRect = new Rect(px, py, INSPECTOR_W, ph);
-        uiBounds.add(panelRect);
-
-        g.fill(px, py, px + INSPECTOR_W, py + ph, COL_PANEL_BG);
-        g.fill(px, py, px + INSPECTOR_W, py + 32, COL_PANEL_HEADER);
-        g.fill(px, py, px + INSPECTOR_W, py + 3, type.getAccentColor());
-        g.renderOutline(px, py, INSPECTOR_W, ph, COL_PANEL_BORDER);
-
-        // Header
-        g.renderItem(type.getIcon(), px + 8, py + 9);
-        g.drawString(this.font, type.getDisplayName(), px + 28, py + 8, COL_TEXT, true);
-        String lvlStr = b.getLevel() == 0
-                ? "0 / " + type.getMaxLevel()
-                : Component.translatable("gui.clashcraft.level", b.getLevel(), type.getMaxLevel()).getString();
-        g.drawString(this.font, lvlStr, px + 28, py + 19, COL_GOLD, false);
-
-        // Close button
-        Rect closeRect = new Rect(px + INSPECTOR_W - 22, py + 8, 16, 16);
-        boolean closeHover = closeRect.contains(mouseX, mouseY);
-        g.fill(closeRect.x, closeRect.y, closeRect.x + closeRect.w, closeRect.y + closeRect.h, closeHover ? 0xAA802020 : 0x66000000);
-        g.drawCenteredString(this.font, "×", closeRect.x + 8, closeRect.y + 4, COL_TEXT);
-        dynamicButtons.add(new ClickRegion(closeRect, true, () -> {
-            playClick();
-            selectedBuildingId = null;
-            demolishConfirmId = null;
-        }));
-
-        int cy = py + 40;
-        for (FormattedCharSequence line : descLines) {
-            g.drawString(this.font, line, innerX, cy, COL_MUTED, false);
-            cy += 10;
-        }
-        cy += 6;
-
-        // Stats
-        BuildingLevelStats stats = b.getCurrentStats();
-        g.fill(innerX, cy, innerX + innerW, cy + 1, 0x55B88A44);
-        cy += 6;
-
-        if (type == BuildingType.TOWN_HALL) {
-            g.drawString(this.font, Component.translatable("gui.clashcraft.th_capacity", stats.goldCapacityBonus()), innerX, cy, COL_TEXT, false);
-            cy += 14;
-        } else if (type == BuildingType.GOLD_STORAGE) {
-            g.drawString(this.font, Component.translatable("gui.clashcraft.capacity_bonus", stats.goldCapacityBonus()), innerX, cy, COL_GOLD, false);
-            cy += 14;
-        } else if (type == BuildingType.ELIXIR_STORAGE) {
-            g.drawString(this.font, Component.translatable("gui.clashcraft.capacity_bonus", stats.elixirCapacityBonus()), innerX, cy, COL_ELIXIR, false);
-            cy += 14;
-        } else if (type.isCollector()) {
-            int prodPerMin = (int) Math.round(ClashCraftConfig.scaledProductionPerMinute(stats.productionPerMinute()));
-            int stored = b.getStoredWhole();
-            int cap = stats.internalStorage();
-            int resColor = type.producesGold() ? COL_GOLD : COL_ELIXIR;
-            g.drawString(this.font, Component.translatable("gui.clashcraft.production", prodPerMin), innerX, cy, COL_TEXT, false);
-            cy += 12;
-            g.drawString(this.font, Component.translatable("gui.clashcraft.stored", stored, cap), innerX, cy, resColor, false);
-            cy += 11;
-            float fill = Math.max(0.0F, Math.min(1.0F, (float) stored / (float) Math.max(1, cap)));
-            g.fill(innerX, cy, innerX + innerW, cy + 5, 0xFF332B22);
-            g.fill(innerX, cy, innerX + Math.round(innerW * fill), cy + 5, resColor);
-            cy += 11;
-
-            if (!b.isBusy() && stored > 0) {
-                Rect colRect = new Rect(innerX, cy, innerW, 20);
-                boolean hover = colRect.contains(mouseX, mouseY);
-                g.fill(colRect.x, colRect.y, colRect.x + colRect.w, colRect.y + colRect.h, hover ? COL_GREEN_HOVER : COL_GREEN_BG);
-                g.renderOutline(colRect.x, colRect.y, colRect.w, colRect.h, resColor);
-                g.drawCenteredString(this.font, Component.translatable("gui.clashcraft.collect", stored), innerX + innerW / 2, cy + 6, COL_TEXT);
-                UUID id = b.getId();
-                dynamicButtons.add(new ClickRegion(colRect, true, () -> {
-                    playClick();
-                    PacketDistributor.sendToServer(new CollectResourcePayload(id));
-                }));
-                cy += 26;
-            }
-        }
-
-        cy += 4;
-        if (b.isBusy()) {
-            long nowTick = ClientVillageData.getEstimatedServerTick();
-            float progress = b.getProgress(nowTick);
-            int remSec = (int) Math.ceil(b.getRemainingTicks(nowTick) / 20.0);
-            Component status = b.isInitialConstruction()
-                    ? Component.translatable("gui.clashcraft.building_status", ClientVillageData.formatDuration(remSec))
-                    : Component.translatable("gui.clashcraft.upgrading_status", b.getTargetLevel(), ClientVillageData.formatDuration(remSec));
-            g.drawString(this.font, status, innerX, cy, 0xFFFDE68A, false);
-            cy += 13;
-            g.fill(innerX, cy, innerX + innerW, cy + 8, 0xFF332B22);
-            g.fill(innerX, cy, innerX + Math.round(innerW * progress), cy + 8, 0xFF22C55E);
-            g.renderOutline(innerX, cy, innerW, 8, 0xFF86EFAC);
-            cy += 16;
-        } else {
-            BuildingLevelStats next = b.getNextStats();
-            if (next != null) {
-                int thLevel = ClientVillageData.getTownHallLevel();
-                boolean thOk = thLevel >= next.requiredTownHallLevel();
-                boolean builderOk = ClientVillageData.getBuildersFree() > 0;
-                boolean afford = ClientVillageData.canAfford(next.goldCost(), next.elixirCost());
-                boolean canUpgrade = thOk && builderOk && afford;
-
-                Rect upRect = new Rect(innerX, cy, innerW, 24);
-                boolean hover = canUpgrade && upRect.contains(mouseX, mouseY);
-                g.fill(upRect.x, upRect.y, upRect.x + upRect.w, upRect.y + upRect.h,
-                        canUpgrade ? (hover ? COL_GREEN_HOVER : COL_GREEN_BG) : COL_DISABLED_BG);
-                g.renderOutline(upRect.x, upRect.y, upRect.w, upRect.h, canUpgrade ? 0xFF86EFAC : COL_PANEL_BORDER_DIM);
-
-                Component btnLabel = !thOk
-                        ? Component.translatable("gui.clashcraft.requires_th", next.requiredTownHallLevel())
-                        : Component.translatable("gui.clashcraft.upgrade", next.level());
-                g.drawCenteredString(this.font, btnLabel, innerX + innerW / 2, cy + 8, canUpgrade ? COL_TEXT : COL_MUTED);
-                UUID id = b.getId();
-                dynamicButtons.add(new ClickRegion(upRect, canUpgrade, () -> {
-                    playClick();
-                    PacketDistributor.sendToServer(new UpgradeBuildingPayload(id));
-                }));
-                cy += 28;
-
-                int scaledSec = Math.max(1, (ClashCraftConfig.scaledBuildTicks(next.buildSeconds()) + 19) / 20);
-                Component costLine = Component.empty()
-                        .append(formatCost(next.goldCost(), next.elixirCost()))
-                        .append("  •  ")
-                        .append(ClientVillageData.formatDuration(scaledSec));
-                int costColor = !afford ? 0xFFFCA5A5 : (!builderOk ? 0xFFFDE68A : COL_MUTED);
-                g.drawCenteredString(this.font, costLine, innerX + innerW / 2, cy, costColor);
-                cy += 14;
-            } else {
-                g.fill(innerX, cy, innerX + innerW, cy + 20, 0x664D3B14);
-                g.renderOutline(innerX, cy, innerW, 20, COL_GOLD);
-                g.drawCenteredString(this.font, Component.translatable("gui.clashcraft.max_level"), innerX + innerW / 2, cy + 6, COL_GOLD);
-                cy += 26;
-            }
-        }
-
-        // Demolish button pinned near panel bottom
-        boolean confirming = b.getId().equals(demolishConfirmId);
-        int demY = py + ph - 28;
-        Rect demRect = new Rect(innerX, demY, innerW, 18);
-        boolean demHover = demRect.contains(mouseX, mouseY);
-        g.fill(demRect.x, demRect.y, demRect.x + demRect.w, demRect.y + demRect.h,
-                confirming ? (demHover ? 0xFFDC2626 : 0xFFB91C1C) : (demHover ? COL_RED_BG : 0x99301A1A));
-        g.renderOutline(demRect.x, demRect.y, demRect.w, demRect.h, confirming ? 0xFFFECACA : 0xFF7F1D1D);
-        g.drawCenteredString(this.font,
-                Component.translatable(confirming ? "gui.clashcraft.demolish_confirm" : "gui.clashcraft.demolish"),
-                innerX + innerW / 2, demY + 5, confirming ? 0xFFFFFFFF : 0xFFFCA5A5);
-        UUID id = b.getId();
-        dynamicButtons.add(new ClickRegion(demRect, true, () -> {
-            playClick();
-            if (id.equals(demolishConfirmId)) {
-                demolishConfirmId = null;
-                PacketDistributor.sendToServer(new DemolishBuildingPayload(id));
-            } else {
-                demolishConfirmId = id;
-                demolishConfirmExpiresMs = System.currentTimeMillis() + 3200L;
-            }
-        }));
-    }
-
-    private void renderBuildDock(GuiGraphics g, int mouseX, int mouseY) {
-        BuildingType[] types = BuildingType.values();
-        int totalW = types.length * DOCK_CARD_W + (types.length - 1) * DOCK_GAP;
-        int startX = (this.width - totalW) / 2;
-        int baseY = this.height - DOCK_CARD_H - DOCK_BOTTOM_MARGIN;
-
-        int thLevel = ClientVillageData.getTownHallLevel();
-
-        for (int i = 0; i < types.length; i++) {
-            BuildingType type = types[i];
-            boolean isPlacing = type == placingType;
-            int cx = startX + i * (DOCK_CARD_W + DOCK_GAP);
-            int cy = baseY - (isPlacing ? 6 : 0);
-            Rect rect = new Rect(cx, cy, DOCK_CARD_W, DOCK_CARD_H);
-            boolean hover = rect.contains(mouseX, mouseY);
-
-            int count = ClientVillageData.countByType(type);
-            int max = type.getMaxCount(thLevel);
-            BuildingLevelStats lv1 = type.getStats(1);
-            boolean needsTh = type != BuildingType.TOWN_HALL && thLevel < 1;
-            boolean atLimit = !needsTh && count >= max;
-            boolean afford = ClientVillageData.canAfford(lv1.goldCost(), lv1.elixirCost());
-            boolean enabled = !needsTh && !atLimit;
-
-            int bg = isPlacing ? 0xEB224F32 : (hover && enabled ? 0xE62E261E : (enabled ? COL_PANEL_BG : 0xCC191614));
-            int border = isPlacing ? 0xFF4ADE80 : (hover && enabled ? COL_GOLD : (enabled ? COL_PANEL_BORDER : COL_PANEL_BORDER_DIM));
-
-            g.fill(cx, cy, cx + DOCK_CARD_W, cy + DOCK_CARD_H, bg);
-            g.fill(cx, cy, cx + DOCK_CARD_W, cy + 3, enabled ? type.getAccentColor() : 0xFF4B443C);
-            g.renderOutline(cx, cy, DOCK_CARD_W, DOCK_CARD_H, border);
-
-            // Hotkey badge
-            g.drawString(this.font, String.valueOf(i + 1), cx + 5, cy + 6, COL_MUTED, false);
-
-            // Count badge
-            String countStr = count + "/" + max;
-            g.drawString(this.font, countStr, cx + DOCK_CARD_W - this.font.width(countStr) - 5, cy + 6,
-                    atLimit ? 0xFFFCA5A5 : 0xFFD6CFC4, false);
-
-            // Icon
-            g.renderItem(type.getIcon(), cx + (DOCK_CARD_W - 16) / 2, cy + 12);
-
-            // Name (truncated cleanly if needed)
-            String nameStr = type.getDisplayName().getString();
-            if (this.font.width(nameStr) > DOCK_CARD_W - 8) {
-                nameStr = this.font.plainSubstrByWidth(nameStr, DOCK_CARD_W - 14) + "…";
-            }
-            g.drawCenteredString(this.font, nameStr, cx + DOCK_CARD_W / 2, cy + 32, enabled ? COL_TEXT : COL_MUTED);
-
-            // Cost / status line
-            Component sub;
-            int subColor;
-            if (needsTh) {
-                sub = Component.translatable("gui.clashcraft.need_th_first");
-                subColor = 0xFFFCA5A5;
-            } else if (atLimit) {
-                sub = Component.translatable("gui.clashcraft.limit_reached", count, max);
-                subColor = 0xFFFCA5A5;
-            } else {
-                sub = formatCost(lv1.goldCost(), lv1.elixirCost());
-                if (lv1.goldCost() == 0 && lv1.elixirCost() == 0) {
-                    subColor = 0xFF86EFAC;
-                } else if (!afford) {
-                    subColor = 0xFFFCA5A5;
-                } else {
-                    subColor = lv1.goldCost() > 0 ? COL_GOLD : COL_ELIXIR;
-                }
-            }
-            g.drawCenteredString(this.font, sub, cx + DOCK_CARD_W / 2, cy + 45, subColor);
-
-            dynamicButtons.add(new ClickRegion(rect, true, () -> selectBuildingToPlace(type)));
-            uiBounds.add(rect);
-
-            if (hover) {
-                int scaledSec = Math.max(1, (ClashCraftConfig.scaledBuildTicks(lv1.buildSeconds()) + 19) / 20);
-                List<Component> tip = new ArrayList<>();
-                tip.add(type.getDisplayName().copy().withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
-                tip.add(type.getDescription().copy().withStyle(ChatFormatting.GRAY));
-                tip.add(Component.translatable("gui.clashcraft.size", type.getSizeX(), type.getSizeZ()).withStyle(ChatFormatting.DARK_GRAY));
-                tip.add(Component.empty()
-                        .append(formatCost(lv1.goldCost(), lv1.elixirCost()).copy().withStyle(afford ? ChatFormatting.YELLOW : ChatFormatting.RED))
-                        .append(Component.literal(" • ").withStyle(ChatFormatting.DARK_GRAY))
-                        .append(ClientVillageData.formatDuration(scaledSec).copy().withStyle(ChatFormatting.AQUA)));
-                pendingTooltip = tip;
-            }
-        }
-    }
-
-    private void renderBottomHint(GuiGraphics g) {
-        Component hint = placingType != null
-                ? Component.translatable("gui.clashcraft.hint_placing")
-                : Component.translatable("gui.clashcraft.hint_controls");
-        g.drawCenteredString(this.font, hint, this.width / 2, this.height - 12, 0xCCDED7CC);
+        return false;
     }
 
     private Component formatCost(long gold, long elixir) {
@@ -694,30 +1214,49 @@ public class RtsScreen extends Screen {
         return Component.translatable("gui.clashcraft.cost_elixir", elixir);
     }
 
-    private void selectBuildingToPlace(BuildingType type) {
-        playClick();
-        if (placingType == type) {
-            placingType = null;
-            ghostOrigin = null;
-            ghostErrorKey = null;
-        } else {
-            placingType = type;
-            selectedBuildingId = null;
-            demolishConfirmId = null;
+    private Component formatCompactCost(long gold, long elixir) {
+        if (gold <= 0 && elixir <= 0) {
+            return Component.translatable("gui.clashcraft.free");
         }
-    }
-
-    private boolean isOverUi(double mx, double my) {
-        for (Rect r : uiBounds) {
-            if (r.contains(mx, my)) {
-                return true;
-            }
-        }
-        return false;
+        return formatCost(gold, elixir);
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (shopOpen) {
+            if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+                for (int i = dynamicButtons.size() - 1; i >= 0; i--) {
+                    ClickRegion region = dynamicButtons.get(i);
+                    if (region.rect.contains(mouseX, mouseY)) {
+                        if (region.enabled) {
+                            region.action.run();
+                        }
+                        return true;
+                    }
+                }
+                if (shopPanelRect != null && !shopPanelRect.contains(mouseX, mouseY)) {
+                    shopOpen = false;
+                }
+            }
+            return true;
+        }
+
+        if (showInfoPopup) {
+            if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+                for (int i = dynamicButtons.size() - 1; i >= 0; i--) {
+                    ClickRegion region = dynamicButtons.get(i);
+                    if (region.rect.contains(mouseX, mouseY) && region.enabled) {
+                        region.action.run();
+                        return true;
+                    }
+                }
+                showInfoPopup = false;
+            } else if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+                showInfoPopup = false;
+            }
+            return true;
+        }
+
         if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE) {
             middleDragging = true;
             return true;
@@ -730,7 +1269,6 @@ public class RtsScreen extends Screen {
             return true;
         }
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-            // Check buttons in reverse order so top-most HUD wins over floating world badges
             for (int i = dynamicButtons.size() - 1; i >= 0; i--) {
                 ClickRegion region = dynamicButtons.get(i);
                 if (region.rect.contains(mouseX, mouseY)) {
@@ -744,20 +1282,24 @@ public class RtsScreen extends Screen {
                 return true;
             }
 
-            // World click
             RtsRaycast.Ray ray = RtsRaycast.screenToWorldRay(mouseX, mouseY, this.width, this.height);
             if (placingType != null) {
                 BlockPos origin = RtsRaycast.pickGroundForBuilding(ray, placingType);
                 if (origin != null) {
                     boolean locallyValid = validatePlacementClient(placingType, origin) == null;
                     PacketDistributor.sendToServer(new PlaceBuildingPayload(placingType, origin));
-                    playClick();
+                    if (placingType.isWall()) {
+                        leftDraggingWall = true;
+                        lastPaintedWallPos = origin;
+                    } else {
+                        playClick();
+                    }
                     if (locallyValid) {
                         int remaining = placingType.getMaxCount(ClientVillageData.getTownHallLevel()) - ClientVillageData.countByType(placingType) - 1;
-                        if (remaining <= 0) {
-                            placingType = null;
-                            ghostOrigin = null;
-                            ghostErrorKey = null;
+                        if (remaining <= 0 || !placingType.isWall()) {
+                            // After placing a normal building, return to clean view like CoC;
+                            // keep wall placement open so the player can lay a full wall row!
+                            cancelPlacement();
                         }
                     }
                 }
@@ -766,6 +1308,7 @@ public class RtsScreen extends Screen {
                 BuildingInstance hit = RtsRaycast.pickBuilding(ray, ClientVillageData.getBuildings());
                 selectedBuildingId = hit != null ? hit.getId() : null;
                 demolishConfirmId = null;
+                showInfoPopup = false;
                 if (hit != null) {
                     playClick();
                 }
@@ -777,6 +1320,11 @@ public class RtsScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            leftDraggingWall = false;
+            lastPaintedWallPos = null;
+            return true;
+        }
         if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE) {
             middleDragging = false;
             return true;
@@ -787,12 +1335,11 @@ public class RtsScreen extends Screen {
             rightDraggedDistance = false;
             if (wasClick) {
                 if (placingType != null) {
-                    placingType = null;
-                    ghostOrigin = null;
-                    ghostErrorKey = null;
+                    cancelPlacement();
                 } else {
                     selectedBuildingId = null;
                     demolishConfirmId = null;
+                    showInfoPopup = false;
                 }
             }
             return true;
@@ -802,6 +1349,20 @@ public class RtsScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (shopOpen || showInfoPopup) {
+            return true;
+        }
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && leftDraggingWall && placingType != null && placingType.isWall() && !isOverUi(mouseX, mouseY)) {
+            RtsRaycast.Ray ray = RtsRaycast.screenToWorldRay(mouseX, mouseY, this.width, this.height);
+            BlockPos origin = RtsRaycast.pickGroundForBuilding(ray, placingType);
+            if (origin != null && !origin.equals(lastPaintedWallPos)) {
+                if (validatePlacementClient(placingType, origin) == null) {
+                    PacketDistributor.sendToServer(new PlaceBuildingPayload(placingType, origin));
+                    lastPaintedWallPos = origin;
+                }
+            }
+            return true;
+        }
         if (middleDragging) {
             RtsCameraController.panByScreenDrag(dragX, dragY, this.height);
             return true;
@@ -820,6 +1381,16 @@ public class RtsScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (shopOpen) {
+            if (scrollY != 0.0 && shopMaxScroll > 0) {
+                int step = (SHOP_CARD_W + SHOP_CARD_GAP) / 2;
+                shopScroll = Mth.clamp(shopScroll + (int) Math.round(-scrollY * step), 0, shopMaxScroll);
+            }
+            return true;
+        }
+        if (showInfoPopup) {
+            return true;
+        }
         if (scrollY != 0.0) {
             RtsCameraController.adjustZoom(scrollY);
             return true;
@@ -834,13 +1405,39 @@ public class RtsScreen extends Screen {
             return true;
         }
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (showInfoPopup) {
+                showInfoPopup = false;
+                return true;
+            }
+            if (shopOpen) {
+                shopOpen = false;
+                return true;
+            }
             if (placingType != null) {
-                placingType = null;
-                ghostOrigin = null;
-                ghostErrorKey = null;
+                cancelPlacement();
                 return true;
             }
             onClose();
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_B) {
+            playClick();
+            if (shopOpen) {
+                shopOpen = false;
+            } else {
+                openShop(shopCategory);
+            }
+            return true;
+        }
+        if (shopOpen) {
+            if (keyCode == GLFW.GLFW_KEY_LEFT || keyCode == GLFW.GLFW_KEY_A) {
+                shopScroll = Math.max(0, shopScroll - (SHOP_CARD_W + SHOP_CARD_GAP));
+                return true;
+            }
+            if (keyCode == GLFW.GLFW_KEY_RIGHT || keyCode == GLFW.GLFW_KEY_D) {
+                shopScroll = Math.min(shopMaxScroll, shopScroll + (SHOP_CARD_W + SHOP_CARD_GAP));
+                return true;
+            }
             return true;
         }
         if (keyCode == GLFW.GLFW_KEY_R) {
@@ -850,14 +1447,6 @@ public class RtsScreen extends Screen {
         if (keyCode == GLFW.GLFW_KEY_SPACE || keyCode == GLFW.GLFW_KEY_HOME) {
             RtsCameraController.centerOnVillageOrPlayer(false);
             return true;
-        }
-        if (keyCode >= GLFW.GLFW_KEY_1 && keyCode <= GLFW.GLFW_KEY_5) {
-            int idx = keyCode - GLFW.GLFW_KEY_1;
-            BuildingType[] types = BuildingType.values();
-            if (idx < types.length) {
-                selectBuildingToPlace(types[idx]);
-                return true;
-            }
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }

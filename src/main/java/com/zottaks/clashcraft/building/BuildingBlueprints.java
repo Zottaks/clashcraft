@@ -172,6 +172,8 @@ public final class BuildingBlueprints {
             case ELIXIR_COLLECTOR -> buildElixirCollector(clamped);
             case GOLD_STORAGE -> buildGoldStorage(clamped);
             case ELIXIR_STORAGE -> buildElixirStorage(clamped);
+            case BUILDER_HUT -> buildBuilderHut(clamped);
+            case WALL -> buildWall(clamped);
         };
     }
 
@@ -188,10 +190,12 @@ public final class BuildingBlueprints {
             // Fresh construction pad
             c.fill(0, 0, 0, sx - 1, 0, sz - 1, Blocks.COARSE_DIRT);
             c.walls(0, 0, 0, sx - 1, 0, sz - 1, Blocks.COBBLESTONE);
-            c.fill(1, 0, 1, sx - 2, 0, sz - 2, Blocks.OAK_PLANKS);
-            c.set(1, 1, 1, Blocks.CRAFTING_TABLE);
-            c.set(sx - 2, 1, sz - 2, Blocks.BARREL);
-            c.set(sx / 2, 1, sz / 2, Blocks.OAK_LOG);
+            if (sx >= 3 && sz >= 3) {
+                c.fill(1, 0, 1, sx - 2, 0, sz - 2, Blocks.OAK_PLANKS);
+                c.set(1, 1, 1, Blocks.CRAFTING_TABLE);
+                c.set(sx - 2, 1, sz - 2, Blocks.BARREL);
+                c.set(sx / 2, 1, sz / 2, Blocks.OAK_LOG);
+            }
         }
 
         int scaffoldTop = Math.min(height, Math.max(3, height - 1));
@@ -678,6 +682,100 @@ public final class BuildingBlueprints {
             c.lantern(4, 5, 0, false);
             c.lantern(0, 5, 4, false);
             c.lantern(4, 5, 4, false);
+        }
+        return c;
+    }
+
+    // =========================================================================
+    // 6. BUILDER'S HUT (3x3) - iconic cozy workshop (+1 builder each)
+    // =========================================================================
+    private static Canvas buildBuilderHut(int level) {
+        Canvas c = new Canvas(3, 7, 3);
+        if (level == 1) {
+            // Classic oak timber hut
+            c.fill(0, 0, 0, 2, 0, 2, Blocks.COBBLESTONE);
+            c.set(1, 0, 1, Blocks.OAK_PLANKS);
+            c.walls(0, 1, 0, 2, 1, 2, Blocks.OAK_PLANKS);
+            c.corners(0, 1, 0, 2, 2, 2, Blocks.OAK_LOG);
+            c.set(1, 2, 0, Blocks.OAK_PLANKS);
+            c.set(0, 2, 1, Blocks.OAK_PLANKS);
+            c.set(2, 2, 1, Blocks.OAK_PLANKS);
+            // Open doorway facing south (+Z) with workbench visible
+            c.clear(1, 1, 2);
+            c.clear(1, 2, 2);
+            c.set(1, 1, 1, Blocks.CRAFTING_TABLE);
+            c.slab(1, 2, 2, Blocks.OAK_SLAB, SlabType.TOP);
+            // Warm pitched wooden roof
+            c.roofRing(0, 0, 2, 2, 3, Blocks.SPRUCE_STAIRS, Blocks.SPRUCE_SLAB);
+            c.set(1, 3, 1, Blocks.OAK_PLANKS);
+            c.slab(1, 4, 1, Blocks.SPRUCE_SLAB, SlabType.BOTTOM);
+        } else if (level == 2) {
+            // Reinforced stone & spruce workshop with copper roof trim
+            c.fill(0, 0, 0, 2, 0, 2, Blocks.STONE_BRICKS);
+            c.set(1, 0, 1, Blocks.SPRUCE_PLANKS);
+            c.walls(0, 1, 0, 2, 2, 2, Blocks.SMOOTH_STONE);
+            c.walls(0, 1, 0, 2, 1, 2, Blocks.STONE_BRICKS);
+            c.corners(0, 1, 0, 2, 2, 2, Blocks.SPRUCE_LOG);
+            c.set(0, 2, 1, Blocks.GLASS_PANE);
+            c.set(2, 2, 1, Blocks.GLASS_PANE);
+            c.clear(1, 1, 2);
+            c.clear(1, 2, 2);
+            c.set(1, 1, 1, Blocks.ANVIL);
+            c.set(1, 2, 0, Blocks.BARREL);
+            c.set(1, 3, 1, Blocks.WAXED_CUT_COPPER);
+            c.roofRing(0, 0, 2, 2, 3, Blocks.SPRUCE_STAIRS, Blocks.WAXED_COPPER_BLOCK);
+            c.slab(1, 4, 1, Blocks.WAXED_CUT_COPPER_SLAB, SlabType.BOTTOM);
+            c.lantern(0, 4, 2, false);
+            c.lantern(2, 4, 2, false);
+        } else {
+            // Level 3: Master Builder's gilded workshop (CoC Battle Builder aesthetic)
+            c.fill(0, 0, 0, 2, 0, 2, Blocks.POLISHED_DEEPSLATE);
+            c.set(1, 0, 1, Blocks.DARK_OAK_PLANKS);
+            c.walls(0, 1, 0, 2, 2, 2, Blocks.STONE_BRICKS);
+            c.walls(0, 1, 0, 2, 1, 2, Blocks.DEEPSLATE_BRICKS);
+            c.corners(0, 1, 0, 2, 3, 2, Blocks.DEEPSLATE_BRICKS);
+            c.corners(0, 3, 0, 2, 3, 2, Blocks.GOLD_BLOCK);
+            c.set(0, 2, 1, Blocks.IRON_BARS);
+            c.set(2, 2, 1, Blocks.IRON_BARS);
+            c.set(1, 2, 0, Blocks.IRON_BARS);
+            c.clear(1, 1, 2);
+            c.clear(1, 2, 2);
+            c.set(1, 1, 1, Blocks.ANVIL);
+            c.set(1, 2, 1, Blocks.SEA_LANTERN);
+            c.set(1, 3, 0, Blocks.CYAN_TERRACOTTA);
+            c.set(0, 3, 1, Blocks.CYAN_TERRACOTTA);
+            c.set(2, 3, 1, Blocks.CYAN_TERRACOTTA);
+            c.set(1, 3, 2, Blocks.GOLD_BLOCK);
+            c.set(1, 3, 1, Blocks.CYAN_TERRACOTTA);
+            c.roofRing(0, 0, 2, 2, 4, Blocks.WARPED_STAIRS, Blocks.GOLD_BLOCK);
+            c.set(1, 4, 1, Blocks.GOLD_BLOCK);
+            c.set(1, 5, 1, Blocks.LIGHTNING_ROD);
+        }
+        return c;
+    }
+
+    // =========================================================================
+    // 7. WALL (1x1) - auto-connecting Clash of Clans perimeter wall
+    // =========================================================================
+    private static Canvas buildWall(int level) {
+        Canvas c = new Canvas(1, 5, 1);
+        if (level == 1) {
+            // Lv1: Wooden palisade (connects horizontally via oak fence)
+            c.set(0, 0, 0, Blocks.COBBLESTONE);
+            c.set(0, 1, 0, Blocks.OAK_LOG);
+            c.set(0, 2, 0, Blocks.OAK_FENCE);
+        } else if (level == 2) {
+            // Lv2: Stone brick wall (connects via stone brick wall)
+            c.set(0, 0, 0, Blocks.STONE_BRICKS);
+            c.set(0, 1, 0, Blocks.COBBLESTONE);
+            c.set(0, 2, 0, Blocks.STONE_BRICKS);
+            c.set(0, 3, 0, Blocks.STONE_BRICK_WALL);
+        } else {
+            // Lv3: Gilded obsidian/deepslate wall (iconic dark-and-gold CoC look)
+            c.set(0, 0, 0, Blocks.POLISHED_DEEPSLATE);
+            c.set(0, 1, 0, Blocks.DEEPSLATE_BRICKS);
+            c.set(0, 2, 0, Blocks.GOLD_BLOCK);
+            c.set(0, 3, 0, Blocks.DEEPSLATE_BRICK_WALL);
         }
         return c;
     }

@@ -40,8 +40,8 @@ public final class ClashCraftConfig {
                     .comment("Starting elixir given to a new player village.")
                     .defineInRange("startingElixir", 500L, 0L, 1_000_000L);
             startingBuilders = builder
-                    .comment("Number of builders available at the start.")
-                    .defineInRange("startingBuilders", 2, 1, 10);
+                    .comment("Base number of builders available before building Builder's Huts.")
+                    .defineInRange("startingBuilders", 1, 1, 10);
             buildTimeMultiplier = builder
                     .comment("Multiplier applied to construction and upgrade durations (1.0 = fast default, 0.2 = 5x faster, 6.0 = slower).")
                     .defineInRange("buildTimeMultiplier", 1.0, 0.05, 100.0);
@@ -87,6 +87,9 @@ public final class ClashCraftConfig {
     }
 
     public static int scaledBuildTicks(int baseSeconds) {
+        if (baseSeconds <= 0) {
+            return 0;
+        }
         double mult = COMMON_SPEC.isLoaded() ? COMMON.buildTimeMultiplier.get() : 1.0;
         int ticks = (int) Math.round(baseSeconds * 20.0 * mult);
         return Math.max(20, ticks);

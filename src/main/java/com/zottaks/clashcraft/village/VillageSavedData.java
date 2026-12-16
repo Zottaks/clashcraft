@@ -73,7 +73,9 @@ public class VillageSavedData extends SavedData {
     public void addProtectionFor(BuildingInstance building) {
         BlockPos origin = building.getOrigin();
         BuildingType type = building.getType();
-        int maxY = Math.max(building.getCurrentHeight(), type.getMaxHeight()) + PROTECT_MARGIN_Y;
+        int maxY = type.isWall()
+                ? type.getMaxHeight() - 1
+                : Math.max(building.getCurrentHeight(), type.getMaxHeight()) + PROTECT_MARGIN_Y;
         for (int dy = 0; dy <= maxY; dy++) {
             for (int dx = 0; dx < type.getSizeX(); dx++) {
                 for (int dz = 0; dz < type.getSizeZ(); dz++) {
