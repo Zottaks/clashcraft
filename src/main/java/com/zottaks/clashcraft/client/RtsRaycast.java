@@ -128,6 +128,23 @@ public final class RtsRaycast {
         return new BlockPos(hitPos.getX(), groundY, hitPos.getZ());
     }
 
+    /**
+     * Exact ground intersection point (world X/Z) on the enemy battle arena plane for troop deployment.
+     */
+    public static Vec3 pickBattleGround(double guiMouseX, double guiMouseY, int guiWidth, int guiHeight, int groundY) {
+        Ray ray = screenToWorldRay(guiMouseX, guiMouseY, guiWidth, guiHeight);
+        Vec3 dir = ray.end().subtract(ray.start());
+        if (Math.abs(dir.y) < 1.0e-5) {
+            return null;
+        }
+        double planeY = groundY + 1.0;
+        double t = (planeY - ray.start().y) / dir.y;
+        if (t < 0.0 || t > 1.0) {
+            return null;
+        }
+        return ray.start().add(dir.scale(t));
+    }
+
     public static double[] projectToGui(Vec3 worldPos, int guiWidth, int guiHeight) {
         Minecraft mc = Minecraft.getInstance();
         Camera camera = mc.gameRenderer.getMainCamera();

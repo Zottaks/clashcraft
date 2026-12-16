@@ -2,6 +2,7 @@ package com.zottaks.clashcraft.command;
 
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.LongArgumentType;
+import com.zottaks.clashcraft.battle.BattleService;
 import com.zottaks.clashcraft.village.PlayerVillage;
 import com.zottaks.clashcraft.village.VillageSavedData;
 import com.zottaks.clashcraft.village.VillageService;
@@ -21,7 +22,7 @@ public final class ClashCraftCommands {
                         .then(Commands.literal("info")
                                 .executes(ctx -> {
                                     ServerPlayer player = ctx.getSource().getPlayerOrException();
-                                    PlayerVillage village = VillageSavedData.get(player.serverLevel()).getOrCreate(player.getUUID());
+                                    PlayerVillage village = VillageSavedData.get(BattleService.getHomeLevel(player)).getOrCreate(player.getUUID());
                                     ctx.getSource().sendSuccess(() -> Component.translatable(
                                             "cmd.clashcraft.info",
                                             village.getGold(),
@@ -33,7 +34,8 @@ public final class ClashCraftCommands {
                                             village.getBuilderCount(),
                                             village.getBuildings().size(),
                                             village.getArmyUsed(),
-                                            village.getArmyCapacity()
+                                            village.getArmyCapacity(),
+                                            village.getTotalBattleStars()
                                     ), false);
                                     return 1;
                                 }))
@@ -128,6 +130,12 @@ public final class ClashCraftCommands {
                                     ServerPlayer player = ctx.getSource().getPlayerOrException();
                                     int count = VillageService.rebuildAllBuildings(player);
                                     ctx.getSource().sendSuccess(() -> Component.translatable("cmd.clashcraft.rebuild", count), false);
+                                    return 1;
+                                }))
+                        .then(Commands.literal("home")
+                                .executes(ctx -> {
+                                    ServerPlayer player = ctx.getSource().getPlayerOrException();
+                                    BattleService.tryReturnHome(player);
                                     return 1;
                                 }))
                         .then(Commands.literal("clear")

@@ -3,6 +3,9 @@ package com.zottaks.clashcraft.client;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.zottaks.clashcraft.battle.BattleBuilding;
+import com.zottaks.clashcraft.battle.BattlePhase;
+import com.zottaks.clashcraft.battle.BattleSession;
 import com.zottaks.clashcraft.building.BuildingInstance;
 import com.zottaks.clashcraft.building.BuildingType;
 import com.zottaks.clashcraft.village.VillageTerritory;
@@ -33,6 +36,11 @@ public final class RtsWorldRenderer {
         }
         Minecraft mc = Minecraft.getInstance();
         if (!(mc.screen instanceof RtsScreen screen) || mc.level == null) {
+            return;
+        }
+
+        if (ClientBattleData.isActive()) {
+            renderBattleOverlays(event, mc, screen);
             return;
         }
 
@@ -314,5 +322,78 @@ public final class RtsWorldRenderer {
         VertexConsumer consumer = bufferSource.getBuffer(RenderType.debugFilledBox());
         LevelRenderer.addChainedFilledBoxVertices(poseStack, consumer, minX, minY, minZ, maxX, maxY, maxZ, r, g, b, a);
         bufferSource.endBatch(RenderType.debugFilledBox());
+    }
+
+    private static void renderBattleOverlays(RenderLevelStageEvent event, Minecraft mc, RtsScreen screen) {
+        int cx = ClientBattleData.getCenterX();
+        int gy = ClientBattleData.getGroundY();
+        int cz = ClientBattleData.getCenterZ();
+        float y = gy + 1.04F;
+        double deployHalf = BattleSession.DEPLOY_HALF_EXTENT;
+        boolean showDeploy = screen.getSelectedBattleTroop() != null
+                && (ClientBattleData.getPhase() == BattlePhase.SCOUTING
+                || ClientBattleData.getPhase() == BattlePhase.FIGHTING);
+        Vec3 cursor = screen.getBattleHoverGround();
+
+        Matrix4fStack mvStack = RenderSystem.getModelViewStack();
+        mvStack.pushMatrix();
+        try {
+            mvStack.set(event.getModelViewMatrix());
+            RenderSystem.applyModelViewMatrix();
+
+            PoseStack poseStack = new PoseStack();
+            Vec3 camPos = event.getCamera().getPosition();
+            poseStack.translate(-camPos.x, -camPos.y, -camPos.z);
+
+            MultiBufferSource.BufferSource bufferSource = mc.renderBuffers().bufferSource();
+            RenderSystem.enableDepthTest();
+
+            // Subtle red tint over no-deploy building zones when deploying troops
+            if (showDeploy) {
+                double m = BattleSession.DEPLOY_MARGIN;
+                for (BattleBuilding b : ClientBattleData.getBuildings()) {
+                    if (b.isDestroyed()) continue;
+                    double x0 = b.originX - m;
+                    double z0 = b.originZ - m;
+                    double x1 = b.originX + b.type.getSizeX() + m;
+                    double z1 = b.originZ + b.type.getSizeZ() + m;
+                    drawFilledBox(bufferSource, poseStack, x0, y, z0, x1, y + 0.04, z1, 0.95F, 0.16F, 0.14F, 0.16F);
+                }
+            }
+
+            VertexConsumer lineConsumer = bufferSource.getBuffer(RenderType.lines());
+            // Outer deployable perimeter (crisp white/amber border)
+            drawRect(poseStack, lineConsumer,
+                    cx + 0.5 - deployHalf, y + 0.03F, cz + 0.5 - deployHalf,
+                    cx + 0.5 + deployHalf, cz + 0.5 + deployHalf,
+                    1.0F, 0.85F, 0.35F, 0.80F);
+
+            // Red perimeter lines around non-deployable enemy buildings
+            if (showDeploy) {
+                double m = BattleSession.DEPLOY_MARGIN;
+                for (BattleBuilding b : ClientBattleData.getBuildings()) {
+                    if (b.isDestroyed()) continue;
+                    drawRect(poseStack, lineConsumer,
+                            b.originX - m, y + 0.05F, b.originZ - m,
+                            b.originX + b.type.getSizeX() + m, b.originZ + b.type.getSizeZ() + m,
+                            1.0F, 0.25F, 0.22F, 0.65F);
+                }
+            }
+
+            // Deploy cursor ring (green = valid spawn spot, red = blocked)
+            if (showDeploy && cursor != null) {
+                boolean ok = ClientBattleData.canDeployAt(cursor.x, cursor.z);
+                float r = ok ? 0.22F : 1.0F;
+                float g = ok ? 0.96F : 0.22F;
+                float b = ok ? 0.34F : 0.22F;
+                drawCircle(poseStack, lineConsumer, cursor.x, y + 0.08F, cursor.z, 0.85, r, g, b, 0.95F);
+                drawCircle(poseStack, lineConsumer, cursor.x, y + 0.08F, cursor.z, 1.35, r, g, b, 0.50F);
+            }
+
+            bufferSource.endBatch(RenderType.lines());
+        } finally {
+            mvStack.popMatrix();
+            RenderSystem.applyModelViewMatrix();
+        }
     }
 }

@@ -54,6 +54,7 @@ public class AlliedTroopEntity extends PathfinderMob {
 
     private UUID ownerId;
     private UUID campId;
+    private UUID battleAttackerId;
     private double homeX;
     private double homeY;
     private double homeZ;
@@ -96,6 +97,24 @@ public class AlliedTroopEntity extends PathfinderMob {
 
     public UUID getCampId() {
         return campId;
+    }
+
+    public UUID getBattleAttackerId() {
+        return battleAttackerId;
+    }
+
+    public boolean isBattleAttacker() {
+        return battleAttackerId != null;
+    }
+
+    public void configureForBattle(UUID attackerPlayerId, TroopType troopType, int level, Vec3 fallbackCenter) {
+        this.battleAttackerId = attackerPlayerId;
+        this.ownerId = attackerPlayerId;
+        this.campId = null;
+        this.entityData.set(DATA_TROOP_TYPE, troopType.ordinal());
+        this.entityData.set(DATA_TROOP_LEVEL, Math.max(1, Math.min(troopType.getMaxLevel(), level)));
+        setHome(fallbackCenter);
+        applyStatsAndGear();
     }
 
     public void configure(UUID ownerId, UUID campId, TroopType troopType, int level, Vec3 homePos) {
@@ -197,14 +216,21 @@ public class AlliedTroopEntity extends PathfinderMob {
     @Override
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
-        this.goalSelector.addGoal(1, new DefendCampGoal(this));
-        this.goalSelector.addGoal(2, new GuardCampGoal(this));
+        this.goalSelector.addGoal(1, new AttackEnemyBaseGoal(this));
+        this.goalSelector.addGoal(2, new DefendCampGoal(this));
+        this.goalSelector.addGoal(3, new GuardCampGoal(this));
         this.goalSelector.addGoal(6, new RandomLookAroundGoal(this));
     }
 
     @Override
     public void tick() {
         super.tick();
+        if (!this.level().isClientSide && this.battleAttackerId != null) {
+            if (com.zottaks.clashcraft.battle.BattleService.getSession(this.battleAttackerId) == null) {
+                this.discard();
+            }
+            return;
+        }
         if (!this.level().isClientSide && ++healTicks >= 40) {
             healTicks = 0;
             if (this.getHealth() < this.getMaxHealth() && this.hasHome && this.distanceToSqr(homeX, homeY, homeZ) < 16.0) {
@@ -240,12 +266,18 @@ public class AlliedTroopEntity extends PathfinderMob {
     }
 
     @Override
+    public boolean shouldRenderAtSqrDistance(double distance) {
+        return distance < 384.0 * 384.0;
+    }
+
+    @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putString("TroopType", getTroopType().getId());
         tag.putInt("TroopLevel", getTroopLevel());
         if (ownerId != null) tag.putUUID("OwnerId", ownerId);
         if (campId != null) tag.putUUID("CampId", campId);
+        if (battleAttackerId != null) tag.putUUID("BattleAttackerId", battleAttackerId);
         if (hasHome) {
             tag.putBoolean("HasHome", true);
             tag.putDouble("HX", homeX);
@@ -263,6 +295,7 @@ public class AlliedTroopEntity extends PathfinderMob {
         this.entityData.set(DATA_TROOP_LEVEL, lv);
         this.ownerId = tag.hasUUID("OwnerId") ? tag.getUUID("OwnerId") : null;
         this.campId = tag.hasUUID("CampId") ? tag.getUUID("CampId") : null;
+        this.battleAttackerId = tag.hasUUID("BattleAttackerId") ? tag.getUUID("BattleAttackerId") : null;
         this.hasHome = tag.getBoolean("HasHome");
         if (this.hasHome) {
             this.homeX = tag.getDouble("HX");
@@ -286,6 +319,7 @@ public class AlliedTroopEntity extends PathfinderMob {
 
         @Override
         public boolean canUse() {
+            if (troop.isBattleAttacker()) return false;
             if (!(troop.level() instanceof ServerLevel sl)) return false;
             if (--scanCooldown > 0) return false;
             scanCooldown = 12;
@@ -385,12 +419,12 @@ public class AlliedTroopEntity extends PathfinderMob {
 
         @Override
         public boolean canUse() {
-            return troop.hasHome && troop.distanceToSqr(troop.homeX, troop.homeY, troop.homeZ) > 2.25;
+            return !troop.isBattleAttacker() && troop.hasHome && troop.distanceToSqr(troop.homeX, troop.homeY, troop.homeZ) > 2.25;
         }
 
         @Override
         public boolean canContinueToUse() {
-            return troop.hasHome && troop.distanceToSqr(troop.homeX, troop.homeY, troop.homeZ) > 1.2 && !troop.getNavigation().isDone();
+            return !troop.isBattleAttacker() && troop.hasHome && troop.distanceToSqr(troop.homeX, troop.homeY, troop.homeZ) > 1.2 && !troop.getNavigation().isDone();
         }
 
         @Override
@@ -403,6 +437,185 @@ public class AlliedTroopEntity extends PathfinderMob {
             if (++idleTicks % 30 == 0 && troop.getNavigation().isDone()) {
                 troop.getNavigation().moveTo(troop.homeX, troop.homeY, troop.homeZ, 1.05);
             }
+        }
+    }
+
+    /**
+     * Clash of Clans-style targeting AI when deployed against a temporary enemy base:
+     * Giants prioritize defenses, Goblins prioritize resources (1.5x damage), others hit nearest building.
+     * Melee units break through blocking walls when stuck trying to reach their target.
+     */
+    private static final class AttackEnemyBaseGoal extends Goal {
+        private final AlliedTroopEntity troop;
+        private com.zottaks.clashcraft.battle.BattleBuilding target;
+        private int attackCooldown;
+        private int repathCooldown;
+        private int stuckTicks;
+        private double lastX;
+        private double lastZ;
+
+        private AttackEnemyBaseGoal(AlliedTroopEntity troop) {
+            this.troop = troop;
+            this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            if (!troop.isBattleAttacker() || !(troop.level() instanceof ServerLevel)) return false;
+            var session = com.zottaks.clashcraft.battle.BattleService.getSession(troop.battleAttackerId);
+            return session != null && session.phase == com.zottaks.clashcraft.battle.BattlePhase.FIGHTING;
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return canUse();
+        }
+
+        @Override
+        public void start() {
+            target = null;
+            repathCooldown = 0;
+            stuckTicks = 0;
+            lastX = troop.getX();
+            lastZ = troop.getZ();
+        }
+
+        @Override
+        public void stop() {
+            target = null;
+            troop.getNavigation().stop();
+        }
+
+        @Override
+        public void tick() {
+            if (!(troop.level() instanceof ServerLevel sl)) return;
+            var session = com.zottaks.clashcraft.battle.BattleService.getSession(troop.battleAttackerId);
+            if (session == null || session.phase != com.zottaks.clashcraft.battle.BattlePhase.FIGHTING) return;
+
+            TroopType type = troop.getTroopType();
+            if (target == null || target.isDestroyed()) {
+                target = pickTarget(session, type, false);
+                repathCooldown = 0;
+                stuckTicks = 0;
+                if (target == null) return;
+            }
+
+            Vec3 center = target.getCenter();
+            troop.getLookControl().setLookAt(center.x, center.y, center.z, 30.0F, 30.0F);
+            double edgeDist = target.horizontalDistanceTo(troop.getX(), troop.getZ());
+            double reach = type.isRanged() ? type.getAttackRange() : 1.75;
+
+            if (edgeDist <= reach) {
+                troop.getNavigation().stop();
+                stuckTicks = 0;
+                if (--attackCooldown <= 0) {
+                    attackCooldown = type.getAttackCooldownTicks();
+                    troop.swing(InteractionHand.MAIN_HAND);
+                    TroopLevelStats stats = type.getStats(troop.getTroopLevel());
+                    // Slightly tuned building damage so battles finish briskly inside 3 minutes
+                    float dmg = stats.attackDamage() * 2.1F;
+                    if (type == TroopType.GOBLIN && target.isResourceTarget()) {
+                        dmg *= 1.5F;
+                    }
+                    Vec3 hitPos = target.closestEdgePoint(troop.getX(), troop.getZ()).add(0, 1.0, 0);
+                    if (type.isRanged()) {
+                        Vec3 from = troop.getEyePosition();
+                        for (int i = 1; i <= 7; i++) {
+                            double t = i / 8.0;
+                            VillageFx.spawnParticles(sl, ParticleTypes.CRIT,
+                                    Mth.lerp(t, from.x, hitPos.x),
+                                    Mth.lerp(t, from.y, hitPos.y) + Math.sin(t * Math.PI) * 0.45,
+                                    Mth.lerp(t, from.z, hitPos.z),
+                                    1, 0.01, 0.01, 0.01, 0.0);
+                        }
+                        VillageFx.playSound(sl, from.x, from.y, from.z, SoundEvents.ARROW_SHOOT, SoundSource.PLAYERS, 0.55F, 1.3F);
+                    } else {
+                        VillageFx.spawnParticles(sl, ParticleTypes.CRIT, hitPos.x, hitPos.y, hitPos.z, 3, 0.2, 0.2, 0.2, 0.04);
+                        VillageFx.playSound(sl, hitPos.x, hitPos.y, hitPos.z,
+                                type == TroopType.GIANT ? SoundEvents.IRON_GOLEM_ATTACK : SoundEvents.WOOD_HIT,
+                                SoundSource.PLAYERS, 0.55F, type == TroopType.GOBLIN ? 1.35F : 0.95F);
+                    }
+                    com.zottaks.clashcraft.battle.BattleService.damageBuilding(sl, session, target, dmg, hitPos);
+                }
+            } else {
+                // Detect if stuck against an enemy wall and retarget the nearest wall to smash through
+                double moved = Math.hypot(troop.getX() - lastX, troop.getZ() - lastZ);
+                if (moved < 0.06) {
+                    stuckTicks++;
+                    if (!type.isRanged() && stuckTicks >= 24 && !target.getType().isWall()) {
+                        var wall = pickNearestWall(session, 5.5);
+                        if (wall != null) {
+                            target = wall;
+                            stuckTicks = 0;
+                            repathCooldown = 0;
+                            return;
+                        }
+                    }
+                } else {
+                    stuckTicks = 0;
+                }
+                lastX = troop.getX();
+                lastZ = troop.getZ();
+
+                if (--repathCooldown <= 0 || troop.getNavigation().isDone()) {
+                    repathCooldown = 14;
+                    Vec3 edge = target.closestEdgePoint(troop.getX(), troop.getZ());
+                    boolean ok = troop.getNavigation().moveTo(edge.x, edge.y, edge.z, 1.28);
+                    if (!ok && !type.isRanged() && !target.getType().isWall()) {
+                        var wall = pickNearestWall(session, 16.0);
+                        if (wall != null) {
+                            target = wall;
+                        }
+                    }
+                }
+            }
+        }
+
+        private com.zottaks.clashcraft.battle.BattleBuilding pickTarget(
+                com.zottaks.clashcraft.battle.BattleSession session, TroopType type, boolean includeWalls) {
+            com.zottaks.clashcraft.battle.BattleBuilding best = null;
+            double bestDist = Double.MAX_VALUE;
+            boolean wantDef = (type == TroopType.GIANT);
+            boolean wantRes = (type == TroopType.GOBLIN);
+
+            if (wantDef || wantRes) {
+                for (var b : session.buildings) {
+                    if (b.isDestroyed() || b.getType().isWall()) continue;
+                    boolean match = wantDef ? b.getType().isDefense() : b.isResourceTarget();
+                    if (!match) continue;
+                    double d = b.horizontalDistanceTo(troop.getX(), troop.getZ());
+                    if (d < bestDist) {
+                        bestDist = d;
+                        best = b;
+                    }
+                }
+                if (best != null) return best;
+            }
+            for (var b : session.buildings) {
+                if (b.isDestroyed()) continue;
+                if (!includeWalls && b.getType().isWall()) continue;
+                double d = b.horizontalDistanceTo(troop.getX(), troop.getZ());
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = b;
+                }
+            }
+            return best;
+        }
+
+        private com.zottaks.clashcraft.battle.BattleBuilding pickNearestWall(
+                com.zottaks.clashcraft.battle.BattleSession session, double maxDist) {
+            com.zottaks.clashcraft.battle.BattleBuilding best = null;
+            double bestDist = maxDist;
+            for (var b : session.buildings) {
+                if (b.isDestroyed() || !b.getType().isWall()) continue;
+                double d = b.horizontalDistanceTo(troop.getX(), troop.getZ());
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = b;
+                }
+            }
+            return best;
         }
     }
 }

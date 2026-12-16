@@ -24,6 +24,7 @@ import java.util.UUID;
  * Intentionally avoids referencing {@code net.minecraft.client.*} classes so payload handlers stay server-safe.
  */
 public final class ClientVillageData {
+    private static String homeDimensionId = "minecraft:overworld";
     private static long gold;
     private static long elixir;
     private static long emeralds;
@@ -38,6 +39,8 @@ public final class ClientVillageData {
     private static int totalUpgradesCompleted = 0;
     private static int totalDefenseKills = 0;
     private static int totalTroopsTrained = 0;
+    private static int totalBattlesWon = 0;
+    private static int totalBattleStars = 0;
     private static Set<String> claimedAchievements = new HashSet<>();
     private static boolean synced = false;
     private static List<BuildingInstance> buildings = new ArrayList<>();
@@ -64,6 +67,7 @@ public final class ClientVillageData {
     }
 
     public static void applySync(SyncVillagePayload payload) {
+        homeDimensionId = payload.homeDimensionId() != null ? payload.homeDimensionId() : "minecraft:overworld";
         gold = payload.gold();
         elixir = payload.elixir();
         emeralds = payload.emeralds();
@@ -78,6 +82,8 @@ public final class ClientVillageData {
         totalUpgradesCompleted = payload.totalUpgradesCompleted();
         totalDefenseKills = payload.totalDefenseKills();
         totalTroopsTrained = payload.totalTroopsTrained();
+        totalBattlesWon = payload.totalBattlesWon();
+        totalBattleStars = payload.totalBattleStars();
         claimedAchievements = new HashSet<>(payload.claimedAchievements());
         buildings = new ArrayList<>(payload.buildings());
         int n = TroopType.values().length;
@@ -111,6 +117,9 @@ public final class ClientVillageData {
         totalUpgradesCompleted = 0;
         totalDefenseKills = 0;
         totalTroopsTrained = 0;
+        totalBattlesWon = 0;
+        totalBattleStars = 0;
+        homeDimensionId = "minecraft:overworld";
         claimedAchievements.clear();
         synced = false;
         buildings.clear();
@@ -392,8 +401,39 @@ public final class ClientVillageData {
                 totalUpgradesCompleted,
                 totalDefenseKills,
                 totalTroopsTrained,
-                getMaxTroopLevel()
+                getMaxTroopLevel(),
+                totalBattlesWon,
+                totalBattleStars
         );
+    }
+
+    public static String getHomeDimensionId() {
+        return homeDimensionId;
+    }
+
+    public static int getTotalBattlesWon() {
+        return totalBattlesWon;
+    }
+
+    public static int getTotalBattleStars() {
+        return totalBattleStars;
+    }
+
+    public static int getTotalArmyCount() {
+        int sum = 0;
+        for (int c : armyCounts) sum += c;
+        return sum;
+    }
+
+    public static boolean isInsideOwnVillage(String currentDimensionId, double x, double z) {
+        BuildingInstance th = getTownHall();
+        if (th == null || currentDimensionId == null || !currentDimensionId.equals(homeDimensionId)) {
+            return false;
+        }
+        double cx = VillageTerritory.centerX(th) + 0.5;
+        double cz = VillageTerritory.centerZ(th) + 0.5;
+        double limit = VillageTerritory.BORDER_HALF + 4.0;
+        return Math.abs(x - cx) <= limit && Math.abs(z - cz) <= limit;
     }
 
     public static int getTroopCount(TroopType type) {

@@ -32,6 +32,8 @@ public class PlayerVillage {
     private int totalUpgradesCompleted;
     private int totalDefenseKills;
     private int totalTroopsTrained;
+    private int totalBattlesWon;
+    private int totalBattleStars;
     private final Set<String> claimedAchievements = new HashSet<>();
     private final Set<String> notifiedAchievements = new HashSet<>();
     private final List<BuildingInstance> buildings = new ArrayList<>();
@@ -147,6 +149,30 @@ public class PlayerVillage {
 
     public void incrementTroopsTrained() {
         this.totalTroopsTrained++;
+    }
+
+    public int getTotalBattlesWon() {
+        return totalBattlesWon;
+    }
+
+    public void incrementBattlesWon() {
+        this.totalBattlesWon++;
+    }
+
+    public int getTotalBattleStars() {
+        return totalBattleStars;
+    }
+
+    public void addBattleStars(int stars) {
+        if (stars > 0) this.totalBattleStars += stars;
+    }
+
+    public void addCollectedGoldStat(long amount) {
+        if (amount > 0) this.totalGoldCollected += amount;
+    }
+
+    public void addCollectedElixirStat(long amount) {
+        if (amount > 0) this.totalElixirCollected += amount;
     }
 
     public int getTroopCount(TroopType type) {
@@ -338,7 +364,9 @@ public class PlayerVillage {
                 totalUpgradesCompleted,
                 totalDefenseKills,
                 totalTroopsTrained,
-                getMaxTroopLevel()
+                getMaxTroopLevel(),
+                totalBattlesWon,
+                totalBattleStars
         );
     }
 
@@ -509,6 +537,8 @@ public class PlayerVillage {
         tag.putInt("TotalUpgrades", totalUpgradesCompleted);
         tag.putInt("TotalDefenseKills", totalDefenseKills);
         tag.putInt("TotalTroopsTrained", totalTroopsTrained);
+        tag.putInt("TotalBattlesWon", totalBattlesWon);
+        tag.putInt("TotalBattleStars", totalBattleStars);
 
         CompoundTag armyTag = new CompoundTag();
         for (TroopType t : TroopType.values()) {
@@ -573,6 +603,8 @@ public class PlayerVillage {
         village.totalUpgradesCompleted = Math.max(0, tag.getInt("TotalUpgrades"));
         village.totalDefenseKills = Math.max(0, tag.getInt("TotalDefenseKills"));
         village.totalTroopsTrained = Math.max(0, tag.getInt("TotalTroopsTrained"));
+        village.totalBattlesWon = Math.max(0, tag.getInt("TotalBattlesWon"));
+        village.totalBattleStars = Math.max(0, tag.getInt("TotalBattleStars"));
 
         CompoundTag armyTag = tag.getCompound("Army");
         for (TroopType t : TroopType.values()) {

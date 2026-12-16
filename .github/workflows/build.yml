@@ -51,6 +51,8 @@ jobs:
             javap -p -s -cp "$CP" net.minecraft.client.Camera | grep -q "descriptor: (Lnet/minecraft/world/phys/Vec3;)V" && \
             javap -p -s -cp "$CP" net.minecraft.client.renderer.culling.Frustum | grep -q "descriptor: (I)Lnet/minecraft/client/renderer/culling/Frustum;" && \
             javap -p -s -cp "$CP" net.minecraft.client.sounds.SoundManager | grep -q "descriptor: (Lnet/minecraft/client/Camera;)V" && \
+            javap -p -s -cp "$CP" net.minecraft.world.entity.Entity | grep -q "descriptor: (D)Z" && \
+            javap -p -s -cp "$CP" net.minecraft.world.entity.Entity | grep -q "shouldRenderAtSqrDistance" && \
             javap -p -s -cp "$CP" net.minecraft.client.renderer.LevelRenderer | grep -q "descriptor: (Lnet/minecraft/core/particles/ParticleOptions;ZZDDDDDD)Lnet/minecraft/client/particle/Particle;"
           }
           STATUS=$?
@@ -75,12 +77,19 @@ jobs:
           jar tf "$JAR_FILE" | grep -q "^assets/clashcraft/textures/item/town_hall.png$"
           jar tf "$JAR_FILE" | grep -q "^assets/clashcraft/textures/entity/archer.png$"
           jar tf "$JAR_FILE" | grep -q "^assets/clashcraft/textures/entity/villager.png$"
+          jar tf "$JAR_FILE" | grep -q "^assets/clashcraft/sounds.json$"
+          jar tf "$JAR_FILE" | grep -q "^assets/clashcraft/sounds/music/village_theme.ogg$"
+          jar tf "$JAR_FILE" | grep -q "^assets/clashcraft/sounds/music/battle_theme.ogg$"
+          jar tf "$JAR_FILE" | grep -q "^data/clashcraft/dimension/battlefield.json$"
+          jar tf "$JAR_FILE" | grep -q "^data/clashcraft/dimension_type/battlefield.json$"
           jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/mixin/CameraMixin.class$"
+          jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/mixin/EntityMixin.class$"
           jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/mixin/FrustumMixin.class$"
           jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/mixin/GameRendererMixin.class$"
           jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/mixin/LevelRendererMixin.class$"
           jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/mixin/SoundManagerMixin.class$"
           jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/army/TroopType.class$"
+          jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/battle/BattleService.class$"
           jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/entity/AlliedTroopEntity.class$"
           jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/village/ArmyService.class$"
           jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/ClashCraftMod.class$"
@@ -92,5 +101,5 @@ jobs:
       - name: Upload Mod JAR
         uses: actions/upload-artifact@v4
         with:
-          name: clashcraft-0.5.0-neoforge-1.21.1
+          name: clashcraft-0.6.0-neoforge-1.21.1
           path: build/libs/clashcraft-*.jar

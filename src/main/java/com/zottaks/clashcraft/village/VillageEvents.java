@@ -1,14 +1,22 @@
 package com.zottaks.clashcraft.village;
 
+import com.zottaks.clashcraft.battle.BattleDimensions;
+import com.zottaks.clashcraft.battle.BattleService;
 import com.zottaks.clashcraft.config.ClashCraftConfig;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.PlayLevelSoundEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 public final class VillageEvents {
 
@@ -23,15 +31,38 @@ public final class VillageEvents {
     }
 
     @SubscribeEvent
+    public static void onServerTick(ServerTickEvent.Post event) {
+        BattleService.tickServer(event.getServer());
+    }
+
+    @SubscribeEvent
+    public static void onServerStopping(ServerStoppingEvent event) {
+        BattleService.onServerStopping(event.getServer());
+        VillageChunkLoader.releaseAll(event.getServer());
+    }
+
+    @SubscribeEvent
     public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            BattleService.onPlayerLogin(player);
             VillageService.syncPlayer(player);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            BattleService.onPlayerLogout(player);
+            VillageChunkLoader.release(player.getServer(), player.getUUID());
         }
     }
 
     @SubscribeEvent
     public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
+            if (!BattleService.isInBattle(player.getUUID())) {
+                VillageChunkLoader.release(player.getServer(), player.getUUID());
+            }
             VillageService.syncPlayer(player);
         }
     }
@@ -44,11 +75,41 @@ public final class VillageEvents {
     }
 
     @SubscribeEvent
+    public static void onPlayLevelSoundAtPos(PlayLevelSoundEvent.AtPosition event) {
+        if (event.getLevel() instanceof ServerLevel sl && event.getSound() != null) {
+            Vec3 p = event.getPosition();
+            VillageFx.forwardAmbientBaseSound(sl, p.x, p.y, p.z, event.getSound(), event.getSource(),
+                    event.getNewVolume(), event.getNewPitch());
+        }
+    }
+
+    @SubscribeEvent
+    public static void onPlayLevelSoundAtEntity(PlayLevelSoundEvent.AtEntity event) {
+        if (event.getLevel() instanceof ServerLevel sl && event.getSound() != null) {
+            Entity e = event.getEntity();
+            VillageFx.forwardAmbientBaseSound(sl, e.getX(), e.getY(), e.getZ(), event.getSound(), event.getSource(),
+                    event.getNewVolume(), event.getNewPitch());
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLivingDamage(LivingIncomingDamageEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player && BattleService.isInBattle(player.getUUID())) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
     public static void onBlockBreak(BlockEvent.BreakEvent event) {
-        if (!ClashCraftConfig.COMMON.protectBuildings.get()) {
+        if (!(event.getLevel() instanceof ServerLevel serverLevel)) {
             return;
         }
-        if (!(event.getLevel() instanceof ServerLevel serverLevel)) {
+        if (serverLevel.dimension().equals(BattleDimensions.BATTLEFIELD)
+                || (event.getPlayer() != null && BattleService.isInBattle(event.getPlayer().getUUID()))) {
+            event.setCanceled(true);
+            return;
+        }
+        if (!ClashCraftConfig.COMMON.protectBuildings.get()) {
             return;
         }
         if (VillageSavedData.get(serverLevel).isProtected(event.getPos())) {
@@ -61,10 +122,15 @@ public final class VillageEvents {
 
     @SubscribeEvent
     public static void onBlockPlace(BlockEvent.EntityPlaceEvent event) {
-        if (!ClashCraftConfig.COMMON.protectBuildings.get()) {
+        if (!(event.getLevel() instanceof ServerLevel serverLevel)) {
             return;
         }
-        if (!(event.getLevel() instanceof ServerLevel serverLevel)) {
+        if (serverLevel.dimension().equals(BattleDimensions.BATTLEFIELD)
+                || (event.getEntity() != null && BattleService.isInBattle(event.getEntity().getUUID()))) {
+            event.setCanceled(true);
+            return;
+        }
+        if (!ClashCraftConfig.COMMON.protectBuildings.get()) {
             return;
         }
         if (VillageSavedData.get(serverLevel).isProtected(event.getPos())) {
@@ -77,10 +143,14 @@ public final class VillageEvents {
 
     @SubscribeEvent
     public static void onExplosionDetonate(ExplosionEvent.Detonate event) {
-        if (!ClashCraftConfig.COMMON.protectBuildings.get()) {
+        if (!(event.getLevel() instanceof ServerLevel serverLevel)) {
             return;
         }
-        if (!(event.getLevel() instanceof ServerLevel serverLevel)) {
+        if (serverLevel.dimension().equals(BattleDimensions.BATTLEFIELD)) {
+            event.getAffectedBlocks().clear();
+            return;
+        }
+        if (!ClashCraftConfig.COMMON.protectBuildings.get()) {
             return;
         }
         VillageSavedData data = VillageSavedData.get(serverLevel);

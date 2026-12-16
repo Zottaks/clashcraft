@@ -125,6 +125,54 @@ public final class BuildingBuilder {
         placeCompletedBuildingInternal(level, building, false);
     }
 
+    /**
+     * Places a procedural blueprint directly at {@code origin} without needing a {@link BuildingInstance}.
+     */
+    public static void placeBlueprintDirect(ServerLevel level, BlockPos origin, BuildingType type, int levelNum) {
+        BuildingBlueprints.Canvas canvas = BuildingBlueprints.build(type, levelNum);
+        applyCanvas(level, origin, canvas);
+        if (type.isWall()) {
+            updateAdjacentWalls(level, origin, type);
+        }
+    }
+
+    /**
+     * Clears a destroyed enemy building and leaves Clash of Clans-style scorched rubble on the ground.
+     */
+    public static void placeRubble(ServerLevel level, BlockPos origin, BuildingType type) {
+        clearBuildingVolume(level, origin, type);
+        int sx = type.getSizeX();
+        int sz = type.getSizeZ();
+        for (int dx = 0; dx < sx; dx++) {
+            for (int dz = 0; dz < sz; dz++) {
+                BlockPos floor = origin.offset(dx, 0, dz);
+                level.removeBlockEntity(floor);
+                int h = (dx * 31 + dz * 17 + origin.getX() * 13 + origin.getZ() * 7) & 7;
+                if (type.isWall()) {
+                    level.setBlock(floor, Blocks.COARSE_DIRT.defaultBlockState(), SILENT_SET_FLAGS);
+                } else if (dx == 0 || dz == 0 || dx == sx - 1 || dz == sz - 1) {
+                    level.setBlock(floor, (h < 4 ? Blocks.COARSE_DIRT : Blocks.GRAVEL).defaultBlockState(), SILENT_SET_FLAGS);
+                } else {
+                    BlockState rub = switch (h) {
+                        case 0, 1 -> Blocks.COBBLESTONE.defaultBlockState();
+                        case 2, 3 -> Blocks.GRAVEL.defaultBlockState();
+                        case 4 -> Blocks.COAL_BLOCK.defaultBlockState();
+                        default -> Blocks.COARSE_DIRT.defaultBlockState();
+                    };
+                    level.setBlock(floor, rub, SILENT_SET_FLAGS);
+                    if (h == 1 || h == 5) {
+                        BlockPos above = floor.above();
+                        level.removeBlockEntity(above);
+                        level.setBlock(above, Blocks.COBBLESTONE_SLAB.defaultBlockState(), SILENT_SET_FLAGS);
+                    }
+                }
+            }
+        }
+        if (type.isWall()) {
+            updateAdjacentWalls(level, origin, type);
+        }
+    }
+
     private static void placeCompletedBuildingInternal(ServerLevel level, BuildingInstance building, boolean playEffects) {
         clearBuildingVolume(level, building.getOrigin(), building.getType());
         fillFoundation(level, building.getOrigin(), building.getType());

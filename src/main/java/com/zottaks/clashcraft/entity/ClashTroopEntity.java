@@ -115,9 +115,11 @@ public abstract class ClashTroopEntity extends Monster {
     @Override
     public void playSound(SoundEvent sound, float volume, float pitch) {
         super.playSound(sound, volume, pitch);
-        if (!this.level().isClientSide && !this.isSilent() && this.level() instanceof ServerLevel sl) {
-            VillageFx.forwardSoundToDistantPlayers(sl, getX(), getY(), getZ(), sound, getSoundSource(), volume, pitch);
-        }
+    }
+
+    @Override
+    public boolean shouldRenderAtSqrDistance(double distance) {
+        return distance < 384.0 * 384.0;
     }
 
     @Override

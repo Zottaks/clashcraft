@@ -1,6 +1,8 @@
 package com.zottaks.clashcraft.village;
 
 import com.zottaks.clashcraft.army.TroopType;
+import com.zottaks.clashcraft.battle.BattleDimensions;
+import com.zottaks.clashcraft.battle.BattleService;
 import com.zottaks.clashcraft.building.BuildingBuilder;
 import com.zottaks.clashcraft.building.BuildingInstance;
 import com.zottaks.clashcraft.building.BuildingLevelStats;
@@ -35,7 +37,7 @@ public final class VillageService {
     }
 
     public static void syncPlayer(ServerPlayer player) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = BattleService.getHomeLevel(player);
         VillageSavedData data = VillageSavedData.get(level);
         PlayerVillage village = data.getOrCreate(player.getUUID());
         TroopType[] allTroops = TroopType.values();
@@ -46,6 +48,7 @@ public final class VillageService {
             troopLevels[i] = village.getTroopLevel(allTroops[i]);
         }
         SyncVillagePayload payload = new SyncVillagePayload(
+                level.dimension().location().toString(),
                 village.getGold(),
                 village.getElixir(),
                 village.getEmeralds(),
@@ -59,6 +62,8 @@ public final class VillageService {
                 village.getTotalUpgradesCompleted(),
                 village.getTotalDefenseKills(),
                 village.getTotalTroopsTrained(),
+                village.getTotalBattlesWon(),
+                village.getTotalBattleStars(),
                 new HashSet<>(village.getClaimedAchievements()),
                 new ArrayList<>(village.getBuildings()),
                 armyCounts,
@@ -100,6 +105,9 @@ public final class VillageService {
     }
 
     public static void tickLevel(ServerLevel level) {
+        if (level.dimension().equals(BattleDimensions.BATTLEFIELD)) {
+            return;
+        }
         VillageSavedData data = VillageSavedData.get(level);
         long gameTime = level.getGameTime();
         boolean productionTick = (gameTime % 20L == 0L);
@@ -139,6 +147,10 @@ public final class VillageService {
                 dirty = true;
             }
             boolean hasActiveArmyTask = !village.getTrainingQueue().isEmpty() || village.getResearchTroop() != null;
+
+            if (gameTime % 40L == 0L) {
+                VillageChunkLoader.updateForOwner(level, village, ownerInLevel ? owner : null);
+            }
 
             if (ownerInLevel && (dirty || (productionTick && (hasActiveWorkOrCollectors || hasActiveArmyTask)))) {
                 syncPlayer(owner);
@@ -650,6 +662,9 @@ public final class VillageService {
                 player.drop(thItem, false);
             }
         }
+        if (building.getType() == BuildingType.TOWN_HALL) {
+            VillageChunkLoader.release(level.getServer(), player.getUUID());
+        }
         BuildingBuilder.clearForDemolition(level, building);
         village.addGoldClamped(refundGold);
         village.addElixirClamped(refundElixir);
@@ -764,6 +779,7 @@ public final class VillageService {
         }
         DefenseService.removeVillageCitizens(level, player.getUUID(), th);
         ArmyService.removeAllArmyEntities(level, player.getUUID(), th);
+        VillageChunkLoader.release(level.getServer(), player.getUUID());
         village.clearBuildings();
         village.clearArmyState();
         village.setGold(ClashCraftConfig.COMMON.startingGold.get());

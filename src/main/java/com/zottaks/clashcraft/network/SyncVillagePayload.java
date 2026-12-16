@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Set;
 
 public record SyncVillagePayload(
+        String homeDimensionId,
         long gold,
         long elixir,
         long emeralds,
@@ -28,6 +29,8 @@ public record SyncVillagePayload(
         int totalUpgradesCompleted,
         int totalDefenseKills,
         int totalTroopsTrained,
+        int totalBattlesWon,
+        int totalBattleStars,
         Set<String> claimedAchievements,
         List<BuildingInstance> buildings,
         int[] armyCounts,
@@ -48,6 +51,7 @@ public record SyncVillagePayload(
     );
 
     private static void encode(FriendlyByteBuf buf, SyncVillagePayload msg) {
+        buf.writeUtf(msg.homeDimensionId != null ? msg.homeDimensionId : "minecraft:overworld", 128);
         buf.writeVarLong(msg.gold);
         buf.writeVarLong(msg.elixir);
         buf.writeVarLong(msg.emeralds);
@@ -61,6 +65,8 @@ public record SyncVillagePayload(
         buf.writeVarInt(msg.totalUpgradesCompleted);
         buf.writeVarInt(msg.totalDefenseKills);
         buf.writeVarInt(msg.totalTroopsTrained);
+        buf.writeVarInt(msg.totalBattlesWon);
+        buf.writeVarInt(msg.totalBattleStars);
         buf.writeVarInt(msg.claimedAchievements.size());
         for (String id : msg.claimedAchievements) {
             buf.writeUtf(id, 64);
@@ -86,6 +92,7 @@ public record SyncVillagePayload(
     }
 
     private static SyncVillagePayload decode(FriendlyByteBuf buf) {
+        String homeDim = buf.readUtf(128);
         long gold = buf.readVarLong();
         long elixir = buf.readVarLong();
         long emeralds = buf.readVarLong();
@@ -99,6 +106,8 @@ public record SyncVillagePayload(
         int totalUpgrades = buf.readVarInt();
         int totalKills = buf.readVarInt();
         int totalTrained = buf.readVarInt();
+        int totalWins = buf.readVarInt();
+        int totalStars = buf.readVarInt();
         int achCount = buf.readVarInt();
         Set<String> claimed = new HashSet<>(Math.min(achCount, 128));
         for (int i = 0; i < achCount; i++) {
@@ -129,9 +138,11 @@ public record SyncVillagePayload(
         long resEnd = buf.readVarLong();
 
         return new SyncVillagePayload(
+                homeDim,
                 gold, elixir, emeralds, goldCap, elixirCap,
                 buildersTotal, buildersBusy, serverGameTime,
                 totalGold, totalElixir, totalUpgrades, totalKills, totalTrained,
+                totalWins, totalStars,
                 claimed, buildings,
                 armyCounts, troopLevels, queue, trainStart, trainEnd,
                 researchOrd, resStart, resEnd

@@ -6,6 +6,7 @@ import com.zottaks.clashcraft.config.ClashCraftConfig;
 import com.zottaks.clashcraft.network.ClashCraftNetwork;
 import com.zottaks.clashcraft.registry.ModEntities;
 import com.zottaks.clashcraft.registry.ModItems;
+import com.zottaks.clashcraft.registry.ModSounds;
 import com.zottaks.clashcraft.village.VillageEvents;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.IEventBus;
@@ -27,6 +28,7 @@ public class ClashCraftMod {
         ModEntities.ENTITIES.register(modEventBus);
         ModItems.ITEMS.register(modEventBus);
         ModItems.CREATIVE_TABS.register(modEventBus);
+        ModSounds.SOUNDS.register(modEventBus);
 
         modEventBus.addListener(ModEntities::registerAttributes);
         modEventBus.addListener(ModItems::addCreative);

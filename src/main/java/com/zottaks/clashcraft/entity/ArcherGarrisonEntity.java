@@ -29,6 +29,7 @@ import java.util.UUID;
 public class ArcherGarrisonEntity extends PathfinderMob {
     private UUID towerId;
     private UUID ownerId;
+    private boolean battleTower;
     private double anchorX;
     private double anchorY;
     private double anchorZ;
@@ -58,6 +59,18 @@ public class ArcherGarrisonEntity extends PathfinderMob {
     public void bindToTower(UUID ownerId, UUID towerId, Vec3 perch) {
         this.ownerId = ownerId;
         this.towerId = towerId;
+        this.battleTower = false;
+        this.anchorX = perch.x;
+        this.anchorY = perch.y;
+        this.anchorZ = perch.z;
+        this.hasAnchor = true;
+        this.setPos(perch.x, perch.y, perch.z);
+    }
+
+    public void bindToBattleTower(UUID towerId, Vec3 perch) {
+        this.ownerId = null;
+        this.towerId = towerId;
+        this.battleTower = true;
         this.anchorX = perch.x;
         this.anchorY = perch.y;
         this.anchorZ = perch.z;
@@ -107,7 +120,7 @@ public class ArcherGarrisonEntity extends PathfinderMob {
                 this.setYBodyRot(sweep);
                 this.setXRot(6.0F);
             }
-            if (this.towerId != null && this.ownerId != null && ++this.verifyTicks >= 80) {
+            if (!this.battleTower && this.towerId != null && this.ownerId != null && ++this.verifyTicks >= 80) {
                 this.verifyTicks = 0;
                 if (this.level() instanceof ServerLevel sl) {
                     PlayerVillage village = VillageSavedData.get(sl).getIfPresent(this.ownerId);
@@ -141,8 +154,14 @@ public class ArcherGarrisonEntity extends PathfinderMob {
     }
 
     @Override
+    public boolean shouldRenderAtSqrDistance(double distance) {
+        return distance < 384.0 * 384.0;
+    }
+
+    @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
+        tag.putBoolean("BattleTower", battleTower);
         if (towerId != null) tag.putUUID("TowerId", towerId);
         if (ownerId != null) tag.putUUID("OwnerId", ownerId);
         if (hasAnchor) {
@@ -156,6 +175,7 @@ public class ArcherGarrisonEntity extends PathfinderMob {
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        this.battleTower = tag.getBoolean("BattleTower");
         this.towerId = tag.hasUUID("TowerId") ? tag.getUUID("TowerId") : null;
         this.ownerId = tag.hasUUID("OwnerId") ? tag.getUUID("OwnerId") : null;
         this.hasAnchor = tag.getBoolean("HasAnchor");

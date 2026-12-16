@@ -21,37 +21,37 @@ public final class ModEntities {
     public static final DeferredHolder<EntityType<?>, EntityType<BarbarianEntity>> BARBARIAN =
             ENTITIES.register("barbarian", () -> EntityType.Builder.of(BarbarianEntity::new, MobCategory.MONSTER)
                     .sized(0.6F, 1.95F)
-                    .clientTrackingRange(12)
+                    .clientTrackingRange(16)
                     .build("barbarian"));
 
     public static final DeferredHolder<EntityType<?>, EntityType<GoblinEntity>> GOBLIN =
             ENTITIES.register("goblin", () -> EntityType.Builder.of(GoblinEntity::new, MobCategory.MONSTER)
                     .sized(0.48F, 1.38F)
-                    .clientTrackingRange(12)
+                    .clientTrackingRange(16)
                     .build("goblin"));
 
     public static final DeferredHolder<EntityType<?>, EntityType<GiantEntity>> GIANT =
             ENTITIES.register("giant", () -> EntityType.Builder.of(GiantEntity::new, MobCategory.MONSTER)
                     .sized(0.95F, 2.75F)
-                    .clientTrackingRange(12)
+                    .clientTrackingRange(16)
                     .build("giant"));
 
     public static final DeferredHolder<EntityType<?>, EntityType<ArcherGarrisonEntity>> ARCHER =
             ENTITIES.register("archer", () -> EntityType.Builder.of(ArcherGarrisonEntity::new, MobCategory.CREATURE)
                     .sized(0.55F, 1.75F)
-                    .clientTrackingRange(12)
+                    .clientTrackingRange(16)
                     .build("archer"));
 
     public static final DeferredHolder<EntityType<?>, EntityType<VillageCitizenEntity>> VILLAGER =
             ENTITIES.register("villager", () -> EntityType.Builder.of(VillageCitizenEntity::new, MobCategory.CREATURE)
                     .sized(0.55F, 1.72F)
-                    .clientTrackingRange(12)
+                    .clientTrackingRange(16)
                     .build("villager"));
 
     public static final DeferredHolder<EntityType<?>, EntityType<AlliedTroopEntity>> ALLIED_TROOP =
             ENTITIES.register("allied_troop", () -> EntityType.Builder.of(AlliedTroopEntity::new, MobCategory.CREATURE)
                     .sized(0.6F, 1.85F)
-                    .clientTrackingRange(12)
+                    .clientTrackingRange(16)
                     .build("allied_troop"));
 
     private ModEntities() {

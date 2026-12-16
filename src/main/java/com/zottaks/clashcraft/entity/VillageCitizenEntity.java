@@ -86,6 +86,11 @@ public class VillageCitizenEntity extends PathfinderMob {
     }
 
     @Override
+    public boolean shouldRenderAtSqrDistance(double distance) {
+        return distance < 384.0 * 384.0;
+    }
+
+    @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         if (ownerId != null) {

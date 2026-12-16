@@ -165,7 +165,72 @@ public final class RtsCameraController {
         prevZoom = targetZoom;
     }
 
+    public static void enableForBattle() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) {
+            return;
+        }
+        if (!initializedOnce) {
+            resetAngles();
+            initializedOnce = true;
+        }
+        if (!enabled) {
+            savedCloudStatus = mc.options.cloudStatus().get();
+            mc.options.cloudStatus().set(CloudStatus.OFF);
+            savedSmartCull = mc.smartCull;
+            mc.smartCull = false;
+            enabled = true;
+        }
+        centerOnActiveBattle();
+        if (!(mc.screen instanceof RtsScreen)) {
+            mc.setScreen(new RtsScreen());
+        }
+        if (mc.levelRenderer != null) {
+            mc.levelRenderer.needsUpdate();
+        }
+    }
+
+    public static void centerOnActiveBattle() {
+        Vec3 c = ClientBattleData.getCenter();
+        focusX = c.x;
+        focusY = c.y;
+        focusZ = c.z;
+        prevFocusX = focusX;
+        prevFocusY = focusY;
+        prevFocusZ = focusZ;
+        yaw = DEFAULT_YAW;
+        prevYaw = yaw;
+        pitch = 46.0F;
+        prevPitch = pitch;
+        targetZoom = 34.0F;
+        zoom = targetZoom;
+        prevZoom = targetZoom;
+    }
+
+    /**
+     * Returns the world anchor of the currently active Town Hall (enemy Town Hall during a battle,
+     * otherwise the player's own Town Hall, falling back to focus when none is present).
+     */
+    public static Vec3 getActiveTownHallAnchor() {
+        if (ClientBattleData.isActive()) {
+            return ClientBattleData.getTownHallAudioAnchor();
+        }
+        BuildingInstance th = ClientVillageData.getTownHall();
+        if (th != null) {
+            return new Vec3(
+                    VillageTerritory.centerX(th) + 0.5,
+                    th.getOrigin().getY() + 8.0,
+                    VillageTerritory.centerZ(th) + 0.5
+            );
+        }
+        return new Vec3(focusX, focusY + 6.0, focusZ);
+    }
+
     public static void centerOnVillageOrPlayer(boolean snap) {
+        if (ClientBattleData.isActive()) {
+            centerOnActiveBattle();
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;
         if (player == null) {
@@ -235,14 +300,18 @@ public final class RtsCameraController {
         // Smooth zoom easing
         zoom = Mth.lerp(0.32F, zoom, targetZoom);
 
-        // Smoothly follow terrain height beneath focus point
-        ClientLevel level = mc.level;
-        int bx = Mth.floor(focusX);
-        int bz = Mth.floor(focusZ);
-        if (level.hasChunkAt(new net.minecraft.core.BlockPos(bx, mc.player.getBlockY(), bz))) {
-            int groundY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
-            if (groundY > level.getMinBuildHeight()) {
-                focusY = Mth.lerp(0.14, focusY, groundY);
+        // Smoothly follow terrain height beneath focus point (or flat battle arena ground)
+        if (ClientBattleData.isActive()) {
+            focusY = Mth.lerp(0.25, focusY, ClientBattleData.getGroundY() + 1.0);
+        } else {
+            ClientLevel level = mc.level;
+            int bx = Mth.floor(focusX);
+            int bz = Mth.floor(focusZ);
+            if (level.hasChunkAt(new net.minecraft.core.BlockPos(bx, mc.player.getBlockY(), bz))) {
+                int groundY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
+                if (groundY > level.getMinBuildHeight()) {
+                    focusY = Mth.lerp(0.14, focusY, groundY);
+                }
             }
         }
 
@@ -285,6 +354,14 @@ public final class RtsCameraController {
     }
 
     private static void clampFocusToLoadedRange(Minecraft mc) {
+        if (ClientBattleData.isActive()) {
+            double cx = ClientBattleData.getCenterX() + 0.5;
+            double cz = ClientBattleData.getCenterZ() + 0.5;
+            double limit = VillageTerritory.BORDER_HALF + 10.0;
+            focusX = Mth.clamp(focusX, cx - limit, cx + limit);
+            focusZ = Mth.clamp(focusZ, cz - limit, cz + limit);
+            return;
+        }
         Player player = mc.player;
         if (player == null) {
             return;
@@ -316,10 +393,8 @@ public final class RtsCameraController {
     public static Camera getAudioListenerCamera(Camera original) {
         Minecraft mc = Minecraft.getInstance();
         float pt = mc.getTimer().getGameTimeDeltaPartialTick(true);
-        double fx = Mth.lerp(pt, prevFocusX, focusX);
-        double fy = Mth.lerp(pt, prevFocusY, focusY) + 6.0;
-        double fz = Mth.lerp(pt, prevFocusZ, focusZ);
-        AUDIO_CAMERA.updateAudioPose(new Vec3(fx, fy, fz), getYaw(pt), getPitch(pt));
+        Vec3 anchor = getActiveTownHallAnchor();
+        AUDIO_CAMERA.updateAudioPose(anchor, getYaw(pt), getPitch(pt));
         return AUDIO_CAMERA;
     }
 
