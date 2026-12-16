@@ -9,6 +9,9 @@ import net.minecraft.world.phys.Vec3;
 import java.util.UUID;
 
 public class BuildingInstance {
+    /** Minimum clear gap (in blocks) required between any two non-wall buildings. */
+    public static final int MIN_BUILDING_SPACING = 3;
+
     private final UUID id;
     private final UUID ownerId;
     private final BuildingType type;
@@ -176,10 +179,14 @@ public class BuildingInstance {
     }
 
     public boolean overlapsFootprint(BlockPos otherOrigin, int otherSizeX, int otherSizeZ) {
-        int ax0 = origin.getX();
-        int ax1 = origin.getX() + type.getSizeX() - 1;
-        int az0 = origin.getZ();
-        int az1 = origin.getZ() + type.getSizeZ() - 1;
+        return overlapsFootprint(otherOrigin, otherSizeX, otherSizeZ, 0);
+    }
+
+    public boolean overlapsFootprint(BlockPos otherOrigin, int otherSizeX, int otherSizeZ, int margin) {
+        int ax0 = origin.getX() - margin;
+        int ax1 = origin.getX() + type.getSizeX() - 1 + margin;
+        int az0 = origin.getZ() - margin;
+        int az1 = origin.getZ() + type.getSizeZ() - 1 + margin;
 
         int bx0 = otherOrigin.getX();
         int bx1 = otherOrigin.getX() + otherSizeX - 1;
@@ -210,15 +217,25 @@ public class BuildingInstance {
         if (type == null || !tag.hasUUID("Id") || !tag.hasUUID("Owner")) {
             return null;
         }
+        int loadedLevel = Math.min(Math.max(0, tag.getInt("Level")), type.getMaxLevel());
+        int loadedTarget = tag.getInt("TargetLevel");
+        long taskStart = tag.getLong("TaskStart");
+        long taskEnd = tag.getLong("TaskEnd");
+        if (loadedTarget > type.getMaxLevel()) {
+            loadedLevel = Math.max(1, loadedLevel);
+            loadedTarget = 0;
+            taskStart = 0L;
+            taskEnd = 0L;
+        }
         return new BuildingInstance(
                 tag.getUUID("Id"),
                 tag.getUUID("Owner"),
                 type,
                 new BlockPos(tag.getInt("X"), tag.getInt("Y"), tag.getInt("Z")),
-                tag.getInt("Level"),
-                tag.getInt("TargetLevel"),
-                tag.getLong("TaskStart"),
-                tag.getLong("TaskEnd"),
+                loadedLevel,
+                loadedTarget,
+                taskStart,
+                taskEnd,
                 tag.getDouble("Stored")
         );
     }

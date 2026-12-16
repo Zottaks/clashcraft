@@ -17,6 +17,7 @@ public enum BuildingType {
             () -> Items.RED_TERRACOTTA,
             new int[]{1, 1, 1, 1},
             null,
+            null,
             List.of(
                     new BuildingLevelStats(1, 0, 0, 0, 5, 7, 1000, 1000, 0, 0),
                     new BuildingLevelStats(2, 1, 400, 0, 12, 8, 2000, 2000, 0, 0),
@@ -31,10 +32,11 @@ public enum BuildingType {
             () -> Items.RAW_GOLD,
             new int[]{0, 1, 2, 3},
             null,
+            null,
             List.of(
-                    new BuildingLevelStats(1, 1, 0, 100, 5, 5, 0, 0, 180, 250),
-                    new BuildingLevelStats(2, 2, 0, 250, 10, 6, 0, 0, 360, 500),
-                    new BuildingLevelStats(3, 3, 0, 600, 18, 7, 0, 0, 660, 1000)
+                    new BuildingLevelStats(1, 1, 0, 100, 5, 5, 0, 0, 90, 250),
+                    new BuildingLevelStats(2, 2, 0, 250, 10, 6, 0, 0, 180, 500),
+                    new BuildingLevelStats(3, 3, 0, 600, 18, 7, 0, 0, 330, 1000)
             )
     ),
     ELIXIR_COLLECTOR(
@@ -45,10 +47,11 @@ public enum BuildingType {
             () -> Items.AMETHYST_SHARD,
             new int[]{0, 1, 2, 3},
             null,
+            null,
             List.of(
-                    new BuildingLevelStats(1, 1, 100, 0, 5, 6, 0, 0, 180, 250),
-                    new BuildingLevelStats(2, 2, 250, 0, 10, 7, 0, 0, 360, 500),
-                    new BuildingLevelStats(3, 3, 600, 0, 18, 8, 0, 0, 660, 1000)
+                    new BuildingLevelStats(1, 1, 100, 0, 5, 6, 0, 0, 90, 250),
+                    new BuildingLevelStats(2, 2, 250, 0, 10, 7, 0, 0, 180, 500),
+                    new BuildingLevelStats(3, 3, 600, 0, 18, 8, 0, 0, 330, 1000)
             )
     ),
     GOLD_STORAGE(
@@ -58,6 +61,7 @@ public enum BuildingType {
             0xFFEAB308,
             () -> Items.GOLD_BLOCK,
             new int[]{0, 1, 1, 2},
+            null,
             null,
             List.of(
                     new BuildingLevelStats(1, 1, 0, 150, 6, 5, 1500, 0, 0, 0),
@@ -73,6 +77,7 @@ public enum BuildingType {
             () -> Items.MAGENTA_STAINED_GLASS,
             new int[]{0, 1, 1, 2},
             null,
+            null,
             List.of(
                     new BuildingLevelStats(1, 1, 150, 0, 6, 5, 0, 1500, 0, 0),
                     new BuildingLevelStats(2, 2, 400, 0, 12, 6, 0, 3000, 0, 0),
@@ -82,15 +87,14 @@ public enum BuildingType {
     BUILDER_HUT(
             "builder_hut",
             ShopCategory.RESOURCES,
-            3, 3, 6,
+            3, 3, 5,
             0xFF38BDF8,
             () -> Items.MACE,
             new int[]{0, 2, 3, 4},
-            new long[]{200L, 500L, 1000L, 2000L},
+            new long[]{200L, 500L, 0L, 0L},
+            new long[]{0L, 0L, 150L, 350L},
             List.of(
-                    new BuildingLevelStats(1, 1, 200, 0, 0, 5, 0, 0, 0, 0),
-                    new BuildingLevelStats(2, 2, 300, 150, 8, 5, 0, 0, 0, 0),
-                    new BuildingLevelStats(3, 3, 700, 400, 15, 6, 0, 0, 0, 0)
+                    new BuildingLevelStats(1, 1, 200, 0, 0, 5, 0, 0, 0, 0)
             )
     ),
     WALL(
@@ -101,10 +105,56 @@ public enum BuildingType {
             () -> Items.STONE_BRICK_WALL,
             new int[]{0, 25, 50, 75},
             null,
+            null,
             List.of(
                     new BuildingLevelStats(1, 1, 15, 0, 0, 3, 0, 0, 0, 0),
                     new BuildingLevelStats(2, 2, 40, 0, 0, 4, 0, 0, 0, 0),
                     new BuildingLevelStats(3, 3, 100, 0, 0, 4, 0, 0, 0, 0)
+            )
+    ),
+    CANNON(
+            "cannon",
+            ShopCategory.DEFENSE,
+            3, 3, 4,
+            0xFF6B7280,
+            () -> Items.FIRE_CHARGE,
+            new int[]{0, 2, 3, 4},
+            null,
+            null,
+            List.of(
+                    BuildingLevelStats.defense(1, 1, 150, 0, 6, 3, 14.0, 6.0F, 24, 0.0, false),
+                    BuildingLevelStats.defense(2, 2, 350, 0, 12, 3, 15.0, 9.0F, 22, 0.0, false),
+                    BuildingLevelStats.defense(3, 3, 750, 0, 20, 4, 16.0, 13.0F, 20, 0.0, false)
+            )
+    ),
+    ARCHER_TOWER(
+            "archer_tower",
+            ShopCategory.DEFENSE,
+            3, 3, 8,
+            0xFF22C55E,
+            () -> Items.BOW,
+            new int[]{0, 1, 2, 3},
+            null,
+            null,
+            List.of(
+                    BuildingLevelStats.defense(1, 1, 200, 0, 7, 6, 19.0, 4.0F, 16, 0.0, true),
+                    BuildingLevelStats.defense(2, 2, 450, 0, 14, 7, 21.0, 6.0F, 14, 0.0, true),
+                    BuildingLevelStats.defense(3, 3, 950, 0, 22, 8, 23.0, 9.0F, 12, 0.0, true)
+            )
+    ),
+    WIZARD_TOWER(
+            "wizard_tower",
+            ShopCategory.DEFENSE,
+            3, 3, 8,
+            0xFFA855F7,
+            () -> Items.AMETHYST_CLUSTER,
+            new int[]{0, 1, 1, 2},
+            null,
+            null,
+            List.of(
+                    BuildingLevelStats.defense(1, 1, 350, 100, 9, 6, 13.0, 5.0F, 32, 3.5, true),
+                    BuildingLevelStats.defense(2, 2, 700, 250, 16, 7, 14.0, 8.0F, 30, 3.5, true),
+                    BuildingLevelStats.defense(3, 3, 1300, 500, 25, 8, 15.0, 12.0F, 28, 3.5, true)
             )
     );
 
@@ -119,6 +169,7 @@ public enum BuildingType {
     private final Supplier<Item> iconSupplier;
     private final int[] maxCountByThLevel;
     private final long[] tieredGoldBuildCosts;
+    private final long[] tieredEmeraldBuildCosts;
     private final List<BuildingLevelStats> levels;
 
     BuildingType(
@@ -131,6 +182,7 @@ public enum BuildingType {
             Supplier<Item> iconSupplier,
             int[] maxCountByThLevel,
             long[] tieredGoldBuildCosts,
+            long[] tieredEmeraldBuildCosts,
             List<BuildingLevelStats> levels
     ) {
         this.id = id;
@@ -142,6 +194,7 @@ public enum BuildingType {
         this.iconSupplier = iconSupplier;
         this.maxCountByThLevel = maxCountByThLevel;
         this.tieredGoldBuildCosts = tieredGoldBuildCosts;
+        this.tieredEmeraldBuildCosts = tieredEmeraldBuildCosts;
         this.levels = levels;
     }
 
@@ -189,6 +242,10 @@ public enum BuildingType {
         return this == GOLD_MINE || this == ELIXIR_COLLECTOR;
     }
 
+    public boolean isResourceBuilding() {
+        return isCollector() || this == GOLD_STORAGE || this == ELIXIR_STORAGE;
+    }
+
     public boolean producesGold() {
         return this == GOLD_MINE;
     }
@@ -203,6 +260,14 @@ public enum BuildingType {
 
     public boolean isWall() {
         return this == WALL;
+    }
+
+    public boolean isDefense() {
+        return this == CANNON || this == ARCHER_TOWER || this == WIZARD_TOWER;
+    }
+
+    public boolean isUpgradeable() {
+        return levels.size() > 1;
     }
 
     /**
@@ -238,6 +303,14 @@ public enum BuildingType {
         return getStats(1).elixirCost();
     }
 
+    public long getBuildEmeraldCost(int ownedCount) {
+        if (tieredEmeraldBuildCosts != null && tieredEmeraldBuildCosts.length > 0) {
+            int idx = Math.max(0, Math.min(ownedCount, tieredEmeraldBuildCosts.length - 1));
+            return tieredEmeraldBuildCosts[idx];
+        }
+        return 0L;
+    }
+
     public long getCumulativeGoldCost(int level, int tierIndex) {
         if (level <= 0) {
             return 0L;
@@ -258,6 +331,13 @@ public enum BuildingType {
             sum += getStats(i).elixirCost();
         }
         return sum;
+    }
+
+    public long getCumulativeEmeraldCost(int level, int tierIndex) {
+        if (level <= 0) {
+            return 0L;
+        }
+        return getBuildEmeraldCost(tierIndex);
     }
 
     public static BuildingType byId(String id) {

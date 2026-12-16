@@ -4,6 +4,8 @@ import com.mojang.logging.LogUtils;
 import com.zottaks.clashcraft.command.ClashCraftCommands;
 import com.zottaks.clashcraft.config.ClashCraftConfig;
 import com.zottaks.clashcraft.network.ClashCraftNetwork;
+import com.zottaks.clashcraft.registry.ModEntities;
+import com.zottaks.clashcraft.registry.ModItems;
 import com.zottaks.clashcraft.village.VillageEvents;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.IEventBus;
@@ -22,6 +24,12 @@ public class ClashCraftMod {
         modContainer.registerConfig(ModConfig.Type.COMMON, ClashCraftConfig.COMMON_SPEC);
         modContainer.registerConfig(ModConfig.Type.CLIENT, ClashCraftConfig.CLIENT_SPEC);
 
+        ModEntities.ENTITIES.register(modEventBus);
+        ModItems.ITEMS.register(modEventBus);
+        ModItems.CREATIVE_TABS.register(modEventBus);
+
+        modEventBus.addListener(ModEntities::registerAttributes);
+        modEventBus.addListener(ModItems::addCreative);
         modEventBus.addListener(ClashCraftNetwork::register);
 
         NeoForge.EVENT_BUS.register(VillageEvents.class);

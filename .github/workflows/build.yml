@@ -79,5 +79,5 @@ jobs:
       - name: Upload Mod JAR
         uses: actions/upload-artifact@v4
         with:
-          name: clashcraft-0.2.0-neoforge-1.21.1
+          name: clashcraft-0.3.0-neoforge-1.21.1
           path: build/libs/clashcraft-*.jar

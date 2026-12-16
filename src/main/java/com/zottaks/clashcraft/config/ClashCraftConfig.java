@@ -25,6 +25,7 @@ public final class ClashCraftConfig {
     public static final class Common {
         public final ModConfigSpec.LongValue startingGold;
         public final ModConfigSpec.LongValue startingElixir;
+        public final ModConfigSpec.LongValue startingEmeralds;
         public final ModConfigSpec.IntValue startingBuilders;
         public final ModConfigSpec.DoubleValue buildTimeMultiplier;
         public final ModConfigSpec.DoubleValue productionMultiplier;
@@ -39,6 +40,9 @@ public final class ClashCraftConfig {
             startingElixir = builder
                     .comment("Starting elixir given to a new player village.")
                     .defineInRange("startingElixir", 500L, 0L, 1_000_000L);
+            startingEmeralds = builder
+                    .comment("Starting emeralds given to a new player village (normally earned from achievements).")
+                    .defineInRange("startingEmeralds", 0L, 0L, 1_000_000L);
             startingBuilders = builder
                     .comment("Base number of builders available before building Builder's Huts.")
                     .defineInRange("startingBuilders", 1, 1, 10);

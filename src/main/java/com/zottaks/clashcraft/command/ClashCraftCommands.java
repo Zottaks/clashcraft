@@ -1,5 +1,6 @@
 package com.zottaks.clashcraft.command;
 
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.LongArgumentType;
 import com.zottaks.clashcraft.village.PlayerVillage;
 import com.zottaks.clashcraft.village.VillageSavedData;
@@ -27,6 +28,7 @@ public final class ClashCraftCommands {
                                             village.getGoldCapacity(),
                                             village.getElixir(),
                                             village.getElixirCapacity(),
+                                            village.getEmeralds(),
                                             village.getBuilderCount() - village.getBusyBuilders(),
                                             village.getBuilderCount(),
                                             village.getBuildings().size()
@@ -68,7 +70,36 @@ public final class ClashCraftCommands {
                                                             amount
                                                     ), false);
                                                     return 1;
+                                                })))
+                                .then(Commands.literal("emeralds")
+                                        .then(Commands.argument("amount", LongArgumentType.longArg(1, 1_000_000))
+                                                .executes(ctx -> {
+                                                    ServerPlayer player = ctx.getSource().getPlayerOrException();
+                                                    long amount = LongArgumentType.getLong(ctx, "amount");
+                                                    VillageSavedData data = VillageSavedData.get(player.serverLevel());
+                                                    PlayerVillage village = data.getOrCreate(player.getUUID());
+                                                    village.addEmeraldsUncapped(amount);
+                                                    data.setDirty();
+                                                    VillageService.syncPlayer(player);
+                                                    ctx.getSource().sendSuccess(() -> Component.translatable(
+                                                            "cmd.clashcraft.give",
+                                                            Component.translatable("gui.clashcraft.emeralds"),
+                                                            amount
+                                                    ), false);
+                                                    return 1;
                                                 }))))
+                        .then(Commands.literal("raid")
+                                .requires(src -> src.hasPermission(2))
+                                .executes(ctx -> {
+                                    ServerPlayer player = ctx.getSource().getPlayerOrException();
+                                    return VillageService.tryStartRaid(player, 0, false);
+                                })
+                                .then(Commands.argument("tier", IntegerArgumentType.integer(1, 3))
+                                        .executes(ctx -> {
+                                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                                            int tier = IntegerArgumentType.getInteger(ctx, "tier");
+                                            return VillageService.tryStartRaid(player, tier, false);
+                                        })))
                         .then(Commands.literal("finish")
                                 .requires(src -> src.hasPermission(2))
                                 .executes(ctx -> {

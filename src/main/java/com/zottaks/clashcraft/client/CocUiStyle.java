@@ -160,6 +160,23 @@ public final class CocUiStyle {
         g.renderItem(icon, crestX + (crestSize - 16) / 2, crestY + (crestSize - 16) / 2);
     }
 
+    public static void drawEmeraldCounter(GuiGraphics g, Font font, int x, int y, int w, int h, long value, ItemStack icon) {
+        drawRoundedGradient(g, x, y, w, h, 0xD9122419, 0xE60B1810, OUTLINE_DARK);
+        g.fill(x + 2, y + 1, x + w - 2, y + 2, 0x4486EFAC);
+        g.fillGradient(x + 2, y + 2, x + w - 2, y + h - 2, 0x3310B981, 0x11059669);
+
+        String valStr = String.valueOf(value);
+        int textX = x + w - 22 - font.width(valStr);
+        drawOutlinedString(g, font, valStr, Math.max(x + 5, textX), y + (h - 8) / 2 + 1, 0xFF6EE7B7);
+
+        int crestSize = h + 6;
+        int crestX = x + w - crestSize + 4;
+        int crestY = y - 3;
+        drawRoundedGradient(g, crestX, crestY, crestSize, crestSize, 0xFF10B981, 0xFF047857, OUTLINE_DARK);
+        g.fill(crestX + 2, crestY + 1, crestX + crestSize - 2, crestY + 2, 0x77FFFFFF);
+        g.renderItem(icon, crestX + (crestSize - 16) / 2, crestY + (crestSize - 16) / 2);
+    }
+
     public static void drawBadge(GuiGraphics g, Font font, int centerX, int centerY, String text, int bgTop, int bgBot) {
         int tw = font.width(text);
         int bw = Math.max(15, tw + 7);

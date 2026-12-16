@@ -3,6 +3,7 @@ package com.zottaks.clashcraft.building;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.SlabBlock;
@@ -172,8 +173,11 @@ public final class BuildingBlueprints {
             case ELIXIR_COLLECTOR -> buildElixirCollector(clamped);
             case GOLD_STORAGE -> buildGoldStorage(clamped);
             case ELIXIR_STORAGE -> buildElixirStorage(clamped);
-            case BUILDER_HUT -> buildBuilderHut(clamped);
+            case BUILDER_HUT -> buildBuilderHut();
             case WALL -> buildWall(clamped);
+            case CANNON -> buildCannon(clamped);
+            case ARCHER_TOWER -> buildArcherTower(clamped);
+            case WIZARD_TOWER -> buildWizardTower(clamped);
         };
     }
 
@@ -687,70 +691,26 @@ public final class BuildingBlueprints {
     }
 
     // =========================================================================
-    // 6. BUILDER'S HUT (3x3) - iconic cozy workshop (+1 builder each)
+    // 6. BUILDER'S HUT (3x3, Lv1 only) - iconic cozy workshop (+1 builder each)
     // =========================================================================
-    private static Canvas buildBuilderHut(int level) {
-        Canvas c = new Canvas(3, 7, 3);
-        if (level == 1) {
-            // Classic oak timber hut
-            c.fill(0, 0, 0, 2, 0, 2, Blocks.COBBLESTONE);
-            c.set(1, 0, 1, Blocks.OAK_PLANKS);
-            c.walls(0, 1, 0, 2, 1, 2, Blocks.OAK_PLANKS);
-            c.corners(0, 1, 0, 2, 2, 2, Blocks.OAK_LOG);
-            c.set(1, 2, 0, Blocks.OAK_PLANKS);
-            c.set(0, 2, 1, Blocks.OAK_PLANKS);
-            c.set(2, 2, 1, Blocks.OAK_PLANKS);
-            // Open doorway facing south (+Z) with workbench visible
-            c.clear(1, 1, 2);
-            c.clear(1, 2, 2);
-            c.set(1, 1, 1, Blocks.CRAFTING_TABLE);
-            c.slab(1, 2, 2, Blocks.OAK_SLAB, SlabType.TOP);
-            // Warm pitched wooden roof
-            c.roofRing(0, 0, 2, 2, 3, Blocks.SPRUCE_STAIRS, Blocks.SPRUCE_SLAB);
-            c.set(1, 3, 1, Blocks.OAK_PLANKS);
-            c.slab(1, 4, 1, Blocks.SPRUCE_SLAB, SlabType.BOTTOM);
-        } else if (level == 2) {
-            // Reinforced stone & spruce workshop with copper roof trim
-            c.fill(0, 0, 0, 2, 0, 2, Blocks.STONE_BRICKS);
-            c.set(1, 0, 1, Blocks.SPRUCE_PLANKS);
-            c.walls(0, 1, 0, 2, 2, 2, Blocks.SMOOTH_STONE);
-            c.walls(0, 1, 0, 2, 1, 2, Blocks.STONE_BRICKS);
-            c.corners(0, 1, 0, 2, 2, 2, Blocks.SPRUCE_LOG);
-            c.set(0, 2, 1, Blocks.GLASS_PANE);
-            c.set(2, 2, 1, Blocks.GLASS_PANE);
-            c.clear(1, 1, 2);
-            c.clear(1, 2, 2);
-            c.set(1, 1, 1, Blocks.ANVIL);
-            c.set(1, 2, 0, Blocks.BARREL);
-            c.set(1, 3, 1, Blocks.WAXED_CUT_COPPER);
-            c.roofRing(0, 0, 2, 2, 3, Blocks.SPRUCE_STAIRS, Blocks.WAXED_COPPER_BLOCK);
-            c.slab(1, 4, 1, Blocks.WAXED_CUT_COPPER_SLAB, SlabType.BOTTOM);
-            c.lantern(0, 4, 2, false);
-            c.lantern(2, 4, 2, false);
-        } else {
-            // Level 3: Master Builder's gilded workshop (CoC Battle Builder aesthetic)
-            c.fill(0, 0, 0, 2, 0, 2, Blocks.POLISHED_DEEPSLATE);
-            c.set(1, 0, 1, Blocks.DARK_OAK_PLANKS);
-            c.walls(0, 1, 0, 2, 2, 2, Blocks.STONE_BRICKS);
-            c.walls(0, 1, 0, 2, 1, 2, Blocks.DEEPSLATE_BRICKS);
-            c.corners(0, 1, 0, 2, 3, 2, Blocks.DEEPSLATE_BRICKS);
-            c.corners(0, 3, 0, 2, 3, 2, Blocks.GOLD_BLOCK);
-            c.set(0, 2, 1, Blocks.IRON_BARS);
-            c.set(2, 2, 1, Blocks.IRON_BARS);
-            c.set(1, 2, 0, Blocks.IRON_BARS);
-            c.clear(1, 1, 2);
-            c.clear(1, 2, 2);
-            c.set(1, 1, 1, Blocks.ANVIL);
-            c.set(1, 2, 1, Blocks.SEA_LANTERN);
-            c.set(1, 3, 0, Blocks.CYAN_TERRACOTTA);
-            c.set(0, 3, 1, Blocks.CYAN_TERRACOTTA);
-            c.set(2, 3, 1, Blocks.CYAN_TERRACOTTA);
-            c.set(1, 3, 2, Blocks.GOLD_BLOCK);
-            c.set(1, 3, 1, Blocks.CYAN_TERRACOTTA);
-            c.roofRing(0, 0, 2, 2, 4, Blocks.WARPED_STAIRS, Blocks.GOLD_BLOCK);
-            c.set(1, 4, 1, Blocks.GOLD_BLOCK);
-            c.set(1, 5, 1, Blocks.LIGHTNING_ROD);
-        }
+    private static Canvas buildBuilderHut() {
+        Canvas c = new Canvas(3, 6, 3);
+        c.fill(0, 0, 0, 2, 0, 2, Blocks.COBBLESTONE);
+        c.set(1, 0, 1, Blocks.OAK_PLANKS);
+        c.walls(0, 1, 0, 2, 1, 2, Blocks.OAK_PLANKS);
+        c.corners(0, 1, 0, 2, 2, 2, Blocks.OAK_LOG);
+        c.set(1, 2, 0, Blocks.OAK_PLANKS);
+        c.set(0, 2, 1, Blocks.OAK_PLANKS);
+        c.set(2, 2, 1, Blocks.OAK_PLANKS);
+        // Open doorway facing south (+Z) with workbench visible
+        c.clear(1, 1, 2);
+        c.clear(1, 2, 2);
+        c.set(1, 1, 1, Blocks.CRAFTING_TABLE);
+        c.slab(1, 2, 2, Blocks.OAK_SLAB, SlabType.TOP);
+        // Warm pitched wooden roof
+        c.roofRing(0, 0, 2, 2, 3, Blocks.SPRUCE_STAIRS, Blocks.SPRUCE_SLAB);
+        c.set(1, 3, 1, Blocks.OAK_PLANKS);
+        c.slab(1, 4, 1, Blocks.SPRUCE_SLAB, SlabType.BOTTOM);
         return c;
     }
 
@@ -776,6 +736,150 @@ public final class BuildingBlueprints {
             c.set(0, 1, 0, Blocks.DEEPSLATE_BRICKS);
             c.set(0, 2, 0, Blocks.GOLD_BLOCK);
             c.set(0, 3, 0, Blocks.DEEPSLATE_BRICK_WALL);
+        }
+        return c;
+    }
+
+    // =========================================================================
+    // 8. CANNON (3x3, Lv1-3) - ground-targeting point defense
+    // =========================================================================
+    private static Canvas buildCannon(int level) {
+        Canvas c = new Canvas(3, 5, 3);
+        BlockState muzzle = Blocks.DISPENSER.defaultBlockState().setValue(DispenserBlock.FACING, Direction.SOUTH);
+        if (level == 1) {
+            // Wooden carriage & cast-iron blackstone barrel
+            c.fill(0, 0, 0, 2, 0, 2, Blocks.COBBLESTONE);
+            c.set(0, 1, 1, Blocks.OAK_LOG);
+            c.set(2, 1, 1, Blocks.OAK_LOG);
+            c.slab(1, 1, 0, Blocks.OAK_SLAB, SlabType.BOTTOM);
+            c.slab(1, 1, 2, Blocks.OAK_SLAB, SlabType.BOTTOM);
+            c.set(1, 1, 1, Blocks.OAK_PLANKS);
+            c.set(1, 2, 0, Blocks.POLISHED_BLACKSTONE);
+            c.set(1, 2, 1, Blocks.POLISHED_BLACKSTONE);
+            c.set(1, 2, 2, muzzle);
+        } else if (level == 2) {
+            // Reinforced stone brick & iron-banded turret
+            c.fill(0, 0, 0, 2, 0, 2, Blocks.STONE_BRICKS);
+            c.corners(0, 1, 0, 2, 1, 2, Blocks.COBBLESTONE_WALL);
+            c.set(0, 1, 1, Blocks.IRON_BLOCK);
+            c.set(2, 1, 1, Blocks.IRON_BLOCK);
+            c.set(1, 1, 0, Blocks.SPRUCE_PLANKS);
+            c.set(1, 1, 1, Blocks.ANVIL);
+            c.set(1, 1, 2, Blocks.SPRUCE_PLANKS);
+            c.set(1, 2, 0, Blocks.DEEPSLATE_BRICKS);
+            c.set(1, 2, 1, Blocks.IRON_BLOCK);
+            c.set(1, 2, 2, muzzle);
+        } else {
+            // Lv3: Gilded deepslate heavy cannon
+            c.fill(0, 0, 0, 2, 0, 2, Blocks.POLISHED_DEEPSLATE);
+            c.corners(0, 1, 0, 2, 1, 2, Blocks.DEEPSLATE_BRICK_WALL);
+            c.set(0, 1, 1, Blocks.GOLD_BLOCK);
+            c.set(2, 1, 1, Blocks.GOLD_BLOCK);
+            c.set(1, 1, 0, Blocks.DEEPSLATE_BRICKS);
+            c.set(1, 1, 1, Blocks.POLISHED_BLACKSTONE);
+            c.set(1, 1, 2, Blocks.DEEPSLATE_BRICKS);
+            c.set(1, 2, 0, Blocks.OBSIDIAN);
+            c.set(1, 2, 1, Blocks.GOLD_BLOCK);
+            c.set(1, 2, 2, muzzle);
+            c.slab(1, 3, 1, Blocks.POLISHED_BLACKSTONE_SLAB, SlabType.BOTTOM);
+        }
+        return c;
+    }
+
+    // =========================================================================
+    // 9. ARCHER TOWER (3x3, Lv1-3) - tall long-range ground & air watchtower
+    // =========================================================================
+    private static Canvas buildArcherTower(int level) {
+        Canvas c = new Canvas(3, 9, 3);
+        if (level == 1) {
+            // Classic wooden stilt tower
+            c.fill(0, 0, 0, 2, 0, 2, Blocks.COBBLESTONE);
+            c.corners(0, 1, 0, 2, 3, 2, Blocks.OAK_LOG);
+            c.set(1, 1, 1, Blocks.OAK_FENCE);
+            c.set(1, 2, 1, Blocks.OAK_FENCE);
+            c.fill(0, 3, 0, 2, 3, 2, Blocks.OAK_PLANKS);
+            c.walls(0, 4, 0, 2, 4, 2, Blocks.OAK_FENCE);
+            c.corners(0, 4, 0, 2, 4, 2, Blocks.OAK_LOG);
+            c.set(1, 4, 1, Blocks.GREEN_CARPET);
+            c.lantern(0, 5, 0, false);
+        } else if (level == 2) {
+            // Stone brick & spruce fortified watchtower
+            c.fill(0, 0, 0, 2, 0, 2, Blocks.STONE_BRICKS);
+            c.corners(0, 1, 0, 2, 4, 2, Blocks.STONE_BRICKS);
+            c.walls(0, 1, 0, 2, 2, 2, Blocks.COBBLESTONE);
+            c.walls(0, 3, 0, 2, 3, 2, Blocks.SPRUCE_PLANKS);
+            c.fill(0, 4, 0, 2, 4, 2, Blocks.SPRUCE_PLANKS);
+            c.walls(0, 5, 0, 2, 5, 2, Blocks.STONE_BRICK_WALL);
+            c.corners(0, 5, 0, 2, 5, 2, Blocks.STONE_BRICKS);
+            c.set(1, 5, 1, Blocks.LIME_CARPET);
+            c.lantern(0, 6, 0, false);
+            c.lantern(2, 6, 2, false);
+        } else {
+            // Lv3: Gilded deepslate & emerald sniper bastion
+            c.fill(0, 0, 0, 2, 0, 2, Blocks.POLISHED_DEEPSLATE);
+            c.walls(0, 1, 0, 2, 4, 2, Blocks.DEEPSLATE_BRICKS);
+            c.corners(0, 1, 0, 2, 5, 2, Blocks.POLISHED_DEEPSLATE);
+            c.set(1, 2, 2, Blocks.IRON_BARS);
+            c.set(1, 3, 0, Blocks.IRON_BARS);
+            c.set(0, 3, 1, Blocks.IRON_BARS);
+            c.set(2, 3, 1, Blocks.IRON_BARS);
+            c.fill(0, 5, 0, 2, 5, 2, Blocks.GOLD_BLOCK);
+            c.walls(0, 6, 0, 2, 6, 2, Blocks.DEEPSLATE_BRICK_WALL);
+            c.corners(0, 6, 0, 2, 6, 2, Blocks.GOLD_BLOCK);
+            c.set(1, 6, 1, Blocks.EMERALD_BLOCK);
+            c.lantern(0, 7, 0, false);
+            c.lantern(2, 7, 0, false);
+            c.lantern(0, 7, 2, false);
+            c.lantern(2, 7, 2, false);
+        }
+        return c;
+    }
+
+    // =========================================================================
+    // 10. WIZARD TOWER (3x3, Lv1-3) - splash arcane ground & air defense
+    // =========================================================================
+    private static Canvas buildWizardTower(int level) {
+        Canvas c = new Canvas(3, 9, 3);
+        if (level == 1) {
+            // Carved stone pillar with magenta arcane focus
+            c.fill(0, 0, 0, 2, 0, 2, Blocks.COBBLESTONE);
+            c.walls(0, 1, 0, 2, 3, 2, Blocks.STONE);
+            c.corners(0, 1, 0, 2, 3, 2, Blocks.COBBLESTONE_WALL);
+            c.set(1, 1, 1, Blocks.STONE_BRICKS);
+            c.set(1, 2, 1, Blocks.PURPLE_STAINED_GLASS);
+            c.set(1, 3, 1, Blocks.STONE_BRICKS);
+            c.fill(0, 4, 0, 2, 4, 2, Blocks.STONE_BRICKS);
+            c.corners(0, 4, 0, 2, 4, 2, Blocks.STONE_BRICK_WALL);
+            c.set(1, 4, 1, Blocks.AMETHYST_BLOCK);
+            c.set(1, 5, 1, Blocks.AMETHYST_CLUSTER);
+            c.lantern(0, 5, 2, false);
+        } else if (level == 2) {
+            // Amethyst & crying obsidian crystal spire
+            c.fill(0, 0, 0, 2, 0, 2, Blocks.STONE_BRICKS);
+            c.walls(0, 1, 0, 2, 4, 2, Blocks.STONE_BRICKS);
+            c.corners(0, 1, 0, 2, 4, 2, Blocks.AMETHYST_BLOCK);
+            c.set(1, 2, 2, Blocks.PURPLE_STAINED_GLASS);
+            c.set(1, 3, 0, Blocks.PURPLE_STAINED_GLASS);
+            c.set(0, 3, 1, Blocks.PURPLE_STAINED_GLASS);
+            c.set(2, 3, 1, Blocks.PURPLE_STAINED_GLASS);
+            c.fill(0, 5, 0, 2, 5, 2, Blocks.CRYING_OBSIDIAN);
+            c.corners(0, 6, 0, 2, 6, 2, Blocks.AMETHYST_CLUSTER);
+            c.set(1, 5, 1, Blocks.AMETHYST_BLOCK);
+            c.set(1, 6, 1, Blocks.ENCHANTING_TABLE);
+        } else {
+            // Lv3: Gilded obsidian arcane citadel spire
+            c.fill(0, 0, 0, 2, 0, 2, Blocks.OBSIDIAN);
+            c.walls(0, 1, 0, 2, 4, 2, Blocks.POLISHED_BLACKSTONE_BRICKS);
+            c.corners(0, 1, 0, 2, 5, 2, Blocks.CRYING_OBSIDIAN);
+            c.set(1, 2, 0, Blocks.MAGENTA_STAINED_GLASS);
+            c.set(1, 2, 2, Blocks.MAGENTA_STAINED_GLASS);
+            c.set(0, 3, 1, Blocks.MAGENTA_STAINED_GLASS);
+            c.set(2, 3, 1, Blocks.MAGENTA_STAINED_GLASS);
+            c.set(1, 4, 1, Blocks.SEA_LANTERN);
+            c.fill(0, 5, 0, 2, 5, 2, Blocks.GOLD_BLOCK);
+            c.corners(0, 6, 0, 2, 6, 2, Blocks.AMETHYST_CLUSTER);
+            c.set(1, 6, 1, Blocks.AMETHYST_BLOCK);
+            c.set(1, 7, 1, Blocks.END_ROD);
         }
         return c;
     }
