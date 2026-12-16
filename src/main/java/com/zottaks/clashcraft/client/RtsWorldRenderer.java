@@ -353,10 +353,11 @@ public final class RtsWorldRenderer {
                 double m = BattleSession.DEPLOY_MARGIN;
                 for (BattleBuilding b : ClientBattleData.getBuildings()) {
                     if (b.isDestroyed()) continue;
-                    double x0 = b.originX - m;
-                    double z0 = b.originZ - m;
-                    double x1 = b.originX + b.type.getSizeX() + m;
-                    double z1 = b.originZ + b.type.getSizeZ() + m;
+                    BlockPos o = b.getOrigin();
+                    double x0 = o.getX() - m;
+                    double z0 = o.getZ() - m;
+                    double x1 = o.getX() + b.getType().getSizeX() + m;
+                    double z1 = o.getZ() + b.getType().getSizeZ() + m;
                     drawFilledBox(bufferSource, poseStack, x0, y, z0, x1, y + 0.04, z1, 0.95F, 0.16F, 0.14F, 0.16F);
                 }
             }
@@ -373,9 +374,10 @@ public final class RtsWorldRenderer {
                 double m = BattleSession.DEPLOY_MARGIN;
                 for (BattleBuilding b : ClientBattleData.getBuildings()) {
                     if (b.isDestroyed()) continue;
+                    BlockPos o = b.getOrigin();
                     drawRect(poseStack, lineConsumer,
-                            b.originX - m, y + 0.05F, b.originZ - m,
-                            b.originX + b.type.getSizeX() + m, b.originZ + b.type.getSizeZ() + m,
+                            o.getX() - m, y + 0.05F, o.getZ() - m,
+                            o.getX() + b.getType().getSizeX() + m, o.getZ() + b.getType().getSizeZ() + m,
                             1.0F, 0.25F, 0.22F, 0.65F);
                 }
             }

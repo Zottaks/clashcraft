@@ -2916,16 +2916,15 @@ public class RtsScreen extends Screen {
 
     private void renderBattleBuildingHpBars(GuiGraphics g) {
         for (BattleBuilding b : ClientBattleData.getBuildings()) {
-            if (b.isDestroyed() || b.hp >= b.maxHp) continue;
-            Vec3 top = new Vec3(b.centerX(), b.originY + b.type.getMaxHeight() + 0.8, b.centerZ());
-            double[] proj = RtsRaycast.projectToGui(top, this.width, this.height);
+            if (b.isDestroyed() || b.getHp() >= b.getMaxHp()) continue;
+            double[] proj = RtsRaycast.projectToGui(b.getTopCenter(), this.width, this.height);
             if (proj == null) continue;
             int px = (int) Math.round(proj[0]);
             int py = (int) Math.round(proj[1]);
-            int w = b.type.isWall() ? 18 : 34;
+            int w = b.getType().isWall() ? 18 : 34;
             int h = 5;
             g.fill(px - w / 2 - 1, py - 1, px + w / 2 + 1, py + h + 1, 0xCC111111);
-            float frac = b.hpFraction();
+            float frac = b.getHpRatio();
             int fw = Math.max(1, Math.round(w * frac));
             int col = frac > 0.5F ? 0xFF4ADE80 : (frac > 0.25F ? 0xFFFACC15 : 0xFFEF4444);
             g.fill(px - w / 2, py, px - w / 2 + fw, py + h, col);
