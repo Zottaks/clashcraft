@@ -155,12 +155,11 @@ public final class BuildingBuilder {
 
     private static void clearBuildingVolume(ServerLevel level, BlockPos origin, BuildingType type) {
         int maxClearY = type.getMaxHeight() + CLEAR_MARGIN_Y;
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        // Clear top-down to prevent any falling/attached block glitches
+        // Clear top-down using immutable BlockPos to avoid falling/attached glitches or BlockEntity aliasing
         for (int dy = maxClearY; dy >= 0; dy--) {
             for (int dx = 0; dx < type.getSizeX(); dx++) {
                 for (int dz = 0; dz < type.getSizeZ(); dz++) {
-                    pos.set(origin.getX() + dx, origin.getY() + dy, origin.getZ() + dz);
+                    BlockPos pos = origin.offset(dx, dy, dz);
                     if (!level.getBlockState(pos).isAir()) {
                         level.removeBlockEntity(pos);
                         level.setBlock(pos, Blocks.AIR.defaultBlockState(), SILENT_SET_FLAGS);
@@ -171,7 +170,6 @@ public final class BuildingBuilder {
     }
 
     private static void fillFoundation(ServerLevel level, BlockPos origin, BuildingType type) {
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (int dx = 0; dx < type.getSizeX(); dx++) {
             for (int dz = 0; dz < type.getSizeZ(); dz++) {
                 for (int dy = 1; dy <= FOUNDATION_DEPTH; dy++) {
@@ -179,7 +177,7 @@ public final class BuildingBuilder {
                     if (fy <= level.getMinBuildHeight()) {
                         break;
                     }
-                    pos.set(origin.getX() + dx, fy, origin.getZ() + dz);
+                    BlockPos pos = new BlockPos(origin.getX() + dx, fy, origin.getZ() + dz);
                     BlockState state = level.getBlockState(pos);
                     if (state.isAir() || state.canBeReplaced() || !state.getFluidState().isEmpty() || state.is(BlockTags.LEAVES)) {
                         level.setBlock(pos, (dy == 1 ? Blocks.COBBLESTONE : Blocks.DIRT).defaultBlockState(), SILENT_SET_FLAGS);
@@ -192,13 +190,12 @@ public final class BuildingBuilder {
     }
 
     private static void applyCanvas(ServerLevel level, BlockPos origin, BuildingBlueprints.Canvas canvas) {
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (Map.Entry<Long, BlockState> entry : canvas.getBlocks().entrySet()) {
             long key = entry.getKey();
-            pos.set(
-                    origin.getX() + BuildingBlueprints.Canvas.unpackX(key),
-                    origin.getY() + BuildingBlueprints.Canvas.unpackY(key),
-                    origin.getZ() + BuildingBlueprints.Canvas.unpackZ(key)
+            BlockPos pos = origin.offset(
+                    BuildingBlueprints.Canvas.unpackX(key),
+                    BuildingBlueprints.Canvas.unpackY(key),
+                    BuildingBlueprints.Canvas.unpackZ(key)
             );
             level.removeBlockEntity(pos);
             level.setBlock(pos, entry.getValue(), SILENT_SET_FLAGS);
@@ -206,10 +203,10 @@ public final class BuildingBuilder {
         // Update neighbor-dependent shapes (stairs, fences, walls, glass panes, rails) without dropping items
         for (Map.Entry<Long, BlockState> entry : canvas.getBlocks().entrySet()) {
             long key = entry.getKey();
-            pos.set(
-                    origin.getX() + BuildingBlueprints.Canvas.unpackX(key),
-                    origin.getY() + BuildingBlueprints.Canvas.unpackY(key),
-                    origin.getZ() + BuildingBlueprints.Canvas.unpackZ(key)
+            BlockPos pos = origin.offset(
+                    BuildingBlueprints.Canvas.unpackX(key),
+                    BuildingBlueprints.Canvas.unpackY(key),
+                    BuildingBlueprints.Canvas.unpackZ(key)
             );
             BlockState current = level.getBlockState(pos);
             BlockState updated = Block.updateFromNeighbourShapes(current, level, pos);

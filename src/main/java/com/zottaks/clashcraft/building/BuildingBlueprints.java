@@ -467,7 +467,7 @@ public final class BuildingBlueprints {
             c.set(2, 1, 4, Blocks.RAIL);
             c.lantern(0, 3, 3, true);
             c.lantern(4, 3, 3, true);
-            c.lantern(2, 4, 4, false);
+            c.lantern(2, 3, 4, true);
         }
         return c;
     }

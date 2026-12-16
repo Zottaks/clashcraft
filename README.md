@@ -40,11 +40,11 @@
 
 ## Установка
 1. Установите **Minecraft 1.21.1** с загрузчиком **NeoForge 21.1+**.
-2. Скопируйте `clashcraft-0.1.0.jar` в папку `.minecraft/mods`.
+2. Скопируйте `clashcraft-0.1.1.jar` в папку `.minecraft/mods`.
 
 ## Сборка из исходников
 Требуется **Java 21**:
 ```bash
 ./gradlew build
 ```
-Готовый файл появится в `build/libs/clashcraft-0.1.0.jar`.
+Готовый файл появится в `build/libs/clashcraft-0.1.1.jar`.
