@@ -164,7 +164,7 @@ public final class RtsClientEvents {
         // Suppress vanilla music whenever ClashCraft village/battle music is active
         if (original.getSource() == SoundSource.MUSIC) {
             ResourceLocation loc = original.getLocation();
-            if (loc != null && !ClashCraftMod.MOD_ID.equals(loc.getNamespace())
+            if (loc != null && !ClashCraftMod.MODID.equals(loc.getNamespace())
                     && VillageMusicController.shouldSuppressVanillaMusic()) {
                 event.setSound(null);
             }
