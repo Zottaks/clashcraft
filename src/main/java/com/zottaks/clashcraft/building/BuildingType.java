@@ -91,10 +91,10 @@ public enum BuildingType {
             0xFF38BDF8,
             () -> Items.MACE,
             new int[]{0, 2, 3, 4},
-            new long[]{200L, 500L, 0L, 0L},
-            new long[]{0L, 0L, 150L, 350L},
+            new long[]{0L, 0L, 0L, 0L},
+            new long[]{100L, 180L, 280L, 400L},
             List.of(
-                    new BuildingLevelStats(1, 1, 200, 0, 0, 5, 0, 0, 0, 0)
+                    new BuildingLevelStats(1, 1, 0, 0, 0, 5, 0, 0, 0, 0)
             )
     ),
     WALL(

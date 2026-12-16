@@ -49,7 +49,9 @@ jobs:
             javap -p -s -cp "$CP" net.minecraft.client.Camera | grep -q "private boolean detached;" && \
             javap -p -s -cp "$CP" net.minecraft.client.Camera | grep -q "descriptor: (FF)V" && \
             javap -p -s -cp "$CP" net.minecraft.client.Camera | grep -q "descriptor: (Lnet/minecraft/world/phys/Vec3;)V" && \
-            javap -p -s -cp "$CP" net.minecraft.client.renderer.culling.Frustum | grep -q "descriptor: (I)Lnet/minecraft/client/renderer/culling/Frustum;"
+            javap -p -s -cp "$CP" net.minecraft.client.renderer.culling.Frustum | grep -q "descriptor: (I)Lnet/minecraft/client/renderer/culling/Frustum;" && \
+            javap -p -s -cp "$CP" net.minecraft.client.sounds.SoundManager | grep -q "descriptor: (Lnet/minecraft/client/Camera;)V" && \
+            javap -p -s -cp "$CP" net.minecraft.client.renderer.LevelRenderer | grep -q "descriptor: (Lnet/minecraft/core/particles/ParticleOptions;ZZDDDDDD)Lnet/minecraft/client/particle/Particle;"
           }
           STATUS=$?
           set -e
@@ -58,6 +60,8 @@ jobs:
               javap -p -s -cp "$CP" net.minecraft.client.renderer.GameRenderer | grep -A 1 -E "getProjectionMatrix|bobView"
               javap -p -s -cp "$CP" net.minecraft.client.Camera | grep -A 1 -E "setup\(|setRotation\(|setPosition\(|detached"
               javap -p -s -cp "$CP" net.minecraft.client.renderer.culling.Frustum | grep -A 1 -E "offsetToFullyIncludeCameraCube"
+              javap -p -s -cp "$CP" net.minecraft.client.sounds.SoundManager | grep -A 1 -E "updateSource"
+              javap -p -s -cp "$CP" net.minecraft.client.renderer.LevelRenderer | grep -A 1 -E "addParticleInternal"
             } | sed ':a;N;$!ba;s/\n/%0A/g' )
             echo "::error::Mixin descriptor mismatch:%0A$INFO"
             exit 1
@@ -67,9 +71,15 @@ jobs:
           jar tf "$JAR_FILE" | grep -q "^clashcraft.mixins.json$"
           jar tf "$JAR_FILE" | grep -q "^assets/clashcraft/lang/ru_ru.json$"
           jar tf "$JAR_FILE" | grep -q "^assets/clashcraft/lang/en_us.json$"
+          jar tf "$JAR_FILE" | grep -q "^data/clashcraft/recipe/town_hall.json$"
+          jar tf "$JAR_FILE" | grep -q "^assets/clashcraft/textures/item/town_hall.png$"
+          jar tf "$JAR_FILE" | grep -q "^assets/clashcraft/textures/entity/archer.png$"
+          jar tf "$JAR_FILE" | grep -q "^assets/clashcraft/textures/entity/villager.png$"
           jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/mixin/CameraMixin.class$"
           jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/mixin/FrustumMixin.class$"
           jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/mixin/GameRendererMixin.class$"
+          jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/mixin/LevelRendererMixin.class$"
+          jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/mixin/SoundManagerMixin.class$"
           jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/ClashCraftMod.class$"
           SIZE=$(wc -c < "$JAR_FILE")
           ENTRIES=$(jar tf "$JAR_FILE" | wc -l)
@@ -79,5 +89,5 @@ jobs:
       - name: Upload Mod JAR
         uses: actions/upload-artifact@v4
         with:
-          name: clashcraft-0.3.0-neoforge-1.21.1
+          name: clashcraft-0.4.0-neoforge-1.21.1
           path: build/libs/clashcraft-*.jar

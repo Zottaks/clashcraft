@@ -98,6 +98,36 @@ public final class RtsRaycast {
         return new BlockPos(originX, groundY, originZ);
     }
 
+    /**
+     * Picks the raw ground tile under the cursor for starting/extending straight-line wall drags
+     * without shifting sideways off an existing wall corner.
+     */
+    public static BlockPos pickTileForWallLine(Ray ray) {
+        Minecraft mc = Minecraft.getInstance();
+        ClientLevel level = mc.level;
+        if (level == null || mc.player == null) {
+            return null;
+        }
+        BlockHitResult hit = level.clip(new ClipContext(
+                ray.start(),
+                ray.end(),
+                ClipContext.Block.OUTLINE,
+                ClipContext.Fluid.NONE,
+                mc.player
+        ));
+        if (hit.getType() != HitResult.Type.BLOCK) {
+            return null;
+        }
+        BlockPos hitPos = hit.getBlockPos();
+        BuildingInstance th = ClientVillageData.getTownHall();
+        int hintY = th != null ? th.getOrigin().getY() : hitPos.getY();
+        int groundY = BuildingBuilder.findGroundY(level, hitPos.getX(), hintY, hitPos.getZ());
+        if (groundY == Integer.MIN_VALUE) {
+            groundY = hintY;
+        }
+        return new BlockPos(hitPos.getX(), groundY, hitPos.getZ());
+    }
+
     public static double[] projectToGui(Vec3 worldPos, int guiWidth, int guiHeight) {
         Minecraft mc = Minecraft.getInstance();
         Camera camera = mc.gameRenderer.getMainCamera();

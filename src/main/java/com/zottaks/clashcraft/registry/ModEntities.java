@@ -1,9 +1,11 @@
 package com.zottaks.clashcraft.registry;
 
 import com.zottaks.clashcraft.ClashCraftMod;
+import com.zottaks.clashcraft.entity.ArcherGarrisonEntity;
 import com.zottaks.clashcraft.entity.BarbarianEntity;
 import com.zottaks.clashcraft.entity.GiantEntity;
 import com.zottaks.clashcraft.entity.GoblinEntity;
+import com.zottaks.clashcraft.entity.VillageCitizenEntity;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -18,20 +20,32 @@ public final class ModEntities {
     public static final DeferredHolder<EntityType<?>, EntityType<BarbarianEntity>> BARBARIAN =
             ENTITIES.register("barbarian", () -> EntityType.Builder.of(BarbarianEntity::new, MobCategory.MONSTER)
                     .sized(0.6F, 1.95F)
-                    .clientTrackingRange(10)
+                    .clientTrackingRange(12)
                     .build("barbarian"));
 
     public static final DeferredHolder<EntityType<?>, EntityType<GoblinEntity>> GOBLIN =
             ENTITIES.register("goblin", () -> EntityType.Builder.of(GoblinEntity::new, MobCategory.MONSTER)
                     .sized(0.48F, 1.38F)
-                    .clientTrackingRange(10)
+                    .clientTrackingRange(12)
                     .build("goblin"));
 
     public static final DeferredHolder<EntityType<?>, EntityType<GiantEntity>> GIANT =
             ENTITIES.register("giant", () -> EntityType.Builder.of(GiantEntity::new, MobCategory.MONSTER)
                     .sized(0.95F, 2.75F)
-                    .clientTrackingRange(10)
+                    .clientTrackingRange(12)
                     .build("giant"));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<ArcherGarrisonEntity>> ARCHER =
+            ENTITIES.register("archer", () -> EntityType.Builder.of(ArcherGarrisonEntity::new, MobCategory.CREATURE)
+                    .sized(0.55F, 1.75F)
+                    .clientTrackingRange(12)
+                    .build("archer"));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<VillageCitizenEntity>> VILLAGER =
+            ENTITIES.register("villager", () -> EntityType.Builder.of(VillageCitizenEntity::new, MobCategory.CREATURE)
+                    .sized(0.55F, 1.72F)
+                    .clientTrackingRange(12)
+                    .build("villager"));
 
     private ModEntities() {
     }
@@ -40,5 +54,7 @@ public final class ModEntities {
         event.put(BARBARIAN.get(), BarbarianEntity.createAttributes().build());
         event.put(GOBLIN.get(), GoblinEntity.createAttributes().build());
         event.put(GIANT.get(), GiantEntity.createAttributes().build());
+        event.put(ARCHER.get(), ArcherGarrisonEntity.createAttributes().build());
+        event.put(VILLAGER.get(), VillageCitizenEntity.createAttributes().build());
     }
 }

@@ -2,6 +2,7 @@ package com.zottaks.clashcraft.client;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -11,6 +12,7 @@ import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.RenderHighlightEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
+import net.neoforged.neoforge.client.event.sound.PlaySoundSourceEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 
 import java.util.Set;
@@ -44,13 +46,21 @@ public final class RtsClientEvents {
             return;
         }
 
-        if (!welcomeShown) {
+        if (!welcomeShown && ClientVillageData.isSynced()) {
             welcomeShown = true;
-            mc.player.displayClientMessage(
-                    Component.translatable("msg.clashcraft.welcome", ClashCraftKeyMappings.TOGGLE_RTS.getTranslatedKeyMessage())
-                            .withStyle(ChatFormatting.GOLD),
-                    false
-            );
+            if (ClientVillageData.getTownHall() == null) {
+                mc.player.displayClientMessage(
+                        Component.translatable("msg.clashcraft.welcome_craft", ClashCraftKeyMappings.TOGGLE_RTS.getTranslatedKeyMessage())
+                                .withStyle(ChatFormatting.GOLD),
+                        false
+                );
+            } else {
+                mc.player.displayClientMessage(
+                        Component.translatable("msg.clashcraft.welcome", ClashCraftKeyMappings.TOGGLE_RTS.getTranslatedKeyMessage())
+                                .withStyle(ChatFormatting.GOLD),
+                        false
+                );
+            }
         }
 
         // Toggle RTS mode when hotkey is pressed outside RTS screen
@@ -104,6 +114,16 @@ public final class RtsClientEvents {
             event.setNearPlaneDistance(2000.0F);
             event.setFarPlaneDistance(4000.0F);
             event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onPlaySoundSource(PlaySoundSourceEvent event) {
+        // Widen OpenAL linear falloff so sounds across the visible RTS village stay clear
+        if (RtsCameraController.isEnabled()
+                && event.getSound() != null
+                && event.getSound().getAttenuation() == SoundInstance.Attenuation.LINEAR) {
+            event.getChannel().linearAttenuation(64.0F);
         }
     }
 }

@@ -5,6 +5,7 @@ import com.zottaks.clashcraft.building.BuildingType;
 import com.zottaks.clashcraft.building.ShopCategory;
 import com.zottaks.clashcraft.network.SyncVillagePayload;
 import com.zottaks.clashcraft.village.VillageAchievement;
+import com.zottaks.clashcraft.village.VillageTerritory;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
@@ -25,7 +26,7 @@ public final class ClientVillageData {
     private static long emeralds;
     private static long goldCapacity = 1000L;
     private static long elixirCapacity = 1000L;
-    private static int buildersTotal = 1;
+    private static int buildersTotal = 2;
     private static int buildersBusy = 0;
     private static long syncedServerTick = 0L;
     private static long syncedAtMillis = 0L;
@@ -257,6 +258,19 @@ public final class ClientVillageData {
         return count;
     }
 
+    public static boolean isInsideBorder(BlockPos origin, BuildingType type) {
+        return VillageTerritory.isInsideBuildArea(getTownHall(), origin, type);
+    }
+
+    public static boolean isWallAt(BlockPos origin) {
+        for (BuildingInstance b : buildings) {
+            if (b.getType().isWall() && b.overlapsFootprint(origin, 1, 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static boolean overlapsAny(BlockPos origin, BuildingType type) {
         for (BuildingInstance b : buildings) {
             if (b.overlapsFootprint(origin, type.getSizeX(), type.getSizeZ())) {
@@ -303,7 +317,7 @@ public final class ClientVillageData {
         int thLevel = getTownHallLevel();
         int available = 0;
         for (BuildingType type : BuildingType.values()) {
-            if (type != BuildingType.TOWN_HALL && thLevel < 1) {
+            if (type == BuildingType.TOWN_HALL || thLevel < 1) {
                 continue;
             }
             if (countByType(type) < type.getMaxCount(thLevel)) {
@@ -317,10 +331,7 @@ public final class ClientVillageData {
         int thLevel = getTownHallLevel();
         int available = 0;
         for (BuildingType type : BuildingType.values()) {
-            if (!type.matchesCategory(category)) {
-                continue;
-            }
-            if (type != BuildingType.TOWN_HALL && thLevel < 1) {
+            if (type == BuildingType.TOWN_HALL || !type.matchesCategory(category) || thLevel < 1) {
                 continue;
             }
             if (countByType(type) < type.getMaxCount(thLevel)) {

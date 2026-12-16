@@ -2,6 +2,8 @@ package com.zottaks.clashcraft.building;
 
 import com.zottaks.clashcraft.ClashCraftMod;
 import com.zottaks.clashcraft.config.ClashCraftConfig;
+import com.zottaks.clashcraft.village.VillageFx;
+import com.zottaks.clashcraft.village.VillageTerritory;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -116,6 +118,14 @@ public final class BuildingBuilder {
     }
 
     public static void placeCompletedBuilding(ServerLevel level, BuildingInstance building) {
+        placeCompletedBuildingInternal(level, building, true);
+    }
+
+    public static void placeCompletedBuildingSilent(ServerLevel level, BuildingInstance building) {
+        placeCompletedBuildingInternal(level, building, false);
+    }
+
+    private static void placeCompletedBuildingInternal(ServerLevel level, BuildingInstance building, boolean playEffects) {
         clearBuildingVolume(level, building.getOrigin(), building.getType());
         fillFoundation(level, building.getOrigin(), building.getType());
 
@@ -137,7 +147,9 @@ public final class BuildingBuilder {
         if (building.getType().isWall()) {
             updateAdjacentWalls(level, building.getOrigin(), building.getType());
         }
-        spawnParticlesAndSound(level, building, true);
+        if (playEffects) {
+            spawnParticlesAndSound(level, building, true);
+        }
     }
 
     public static void clearForDemolition(ServerLevel level, BuildingInstance building) {
@@ -148,16 +160,16 @@ public final class BuildingBuilder {
             for (int dz = 0; dz < type.getSizeZ(); dz++) {
                 BlockPos floor = origin.offset(dx, 0, dz);
                 level.removeBlockEntity(floor);
-                level.setBlock(floor, Blocks.GRASS_BLOCK.defaultBlockState(), SILENT_SET_FLAGS);
+                level.setBlock(floor, VillageTerritory.getLawnBlock(floor.getX(), floor.getZ()), SILENT_SET_FLAGS);
             }
         }
         if (type.isWall()) {
             updateAdjacentWalls(level, origin, type);
         }
         var center = building.getCenter();
-        level.sendParticles(ParticleTypes.CLOUD, center.x, origin.getY() + 1.5, center.z, type.isWall() ? 8 : 24,
+        VillageFx.spawnParticles(level, ParticleTypes.CLOUD, center.x, origin.getY() + 1.5, center.z, type.isWall() ? 8 : 24,
                 type.getSizeX() * 0.35, 0.8, type.getSizeZ() * 0.35, 0.04);
-        level.playSound(null, center.x, center.y, center.z, SoundEvents.WOOD_BREAK, SoundSource.BLOCKS, 0.9F, 0.85F);
+        VillageFx.playSound(level, center.x, center.y, center.z, SoundEvents.WOOD_BREAK, SoundSource.BLOCKS, 0.9F, 0.85F);
     }
 
     public static void updateAdjacentWalls(ServerLevel level, BlockPos origin, BuildingType type) {
@@ -247,36 +259,37 @@ public final class BuildingBuilder {
         var center = building.getCenter();
         BuildingType type = building.getType();
         if (type.isWall()) {
-            level.sendParticles(ParticleTypes.CLOUD, center.x, building.getOrigin().getY() + 1.4, center.z, 6,
+            VillageFx.spawnParticles(level, ParticleTypes.CLOUD, center.x, building.getOrigin().getY() + 1.4, center.z, 6,
                     0.28, 0.5, 0.28, 0.02);
             var sound = switch (building.getLevel()) {
                 case 1 -> SoundEvents.WOOD_PLACE;
                 case 2 -> SoundEvents.STONE_PLACE;
                 default -> SoundEvents.DEEPSLATE_BRICKS_PLACE;
             };
-            level.playSound(null, center.x, center.y, center.z, sound, SoundSource.BLOCKS, 0.85F, 1.05F);
+            VillageFx.playSound(level, center.x, center.y, center.z, sound, SoundSource.BLOCKS, 0.85F, 1.05F);
             return;
         }
         if (completed) {
-            level.sendParticles(ParticleTypes.HAPPY_VILLAGER, center.x, building.getOrigin().getY() + 2.0, center.z, 35,
+            VillageFx.spawnParticles(level, ParticleTypes.HAPPY_VILLAGER, center.x, building.getOrigin().getY() + 2.0, center.z, 35,
                     type.getSizeX() * 0.45, building.getCurrentHeight() * 0.35, type.getSizeZ() * 0.45, 0.08);
-            level.sendParticles(ParticleTypes.FIREWORK, center.x, building.getOrigin().getY() + building.getCurrentHeight() + 0.5, center.z, 18,
+            VillageFx.spawnParticles(level, ParticleTypes.FIREWORK, center.x, building.getOrigin().getY() + building.getCurrentHeight() + 0.5, center.z, 18,
                     type.getSizeX() * 0.25, 0.5, type.getSizeZ() * 0.25, 0.08);
-            level.playSound(null, center.x, center.y, center.z, SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.9F, 1.15F);
+            VillageFx.playSound(level, center.x, center.y, center.z, SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.9F, 1.15F);
         } else {
-            level.sendParticles(ParticleTypes.CLOUD, center.x, building.getOrigin().getY() + 1.5, center.z, 20,
+            VillageFx.spawnParticles(level, ParticleTypes.CLOUD, center.x, building.getOrigin().getY() + 1.5, center.z, 20,
                     type.getSizeX() * 0.4, 0.8, type.getSizeZ() * 0.4, 0.03);
-            level.playSound(null, center.x, center.y, center.z, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 1.0F, 0.95F);
+            VillageFx.playSound(level, center.x, center.y, center.z, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 1.0F, 0.95F);
         }
     }
 
     public static void spawnCollectEffects(ServerLevel level, BuildingInstance building, boolean isGold) {
         var top = building.getTopCenter();
-        level.sendParticles(
+        VillageFx.spawnParticles(
+                level,
                 isGold ? ParticleTypes.WAX_ON : ParticleTypes.PORTAL,
                 top.x, top.y - 0.5, top.z,
                 16, 0.8, 0.5, 0.8, 0.05
         );
-        level.playSound(null, top.x, top.y, top.z, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.75F, isGold ? 1.25F : 0.95F);
+        VillageFx.playSound(level, top.x, top.y, top.z, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.75F, isGold ? 1.25F : 0.95F);
     }
 }

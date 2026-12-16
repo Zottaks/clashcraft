@@ -12,6 +12,7 @@ import com.zottaks.clashcraft.network.CollectAllPayload;
 import com.zottaks.clashcraft.network.CollectResourcePayload;
 import com.zottaks.clashcraft.network.DemolishBuildingPayload;
 import com.zottaks.clashcraft.network.PlaceBuildingPayload;
+import com.zottaks.clashcraft.network.PlaceWallLinePayload;
 import com.zottaks.clashcraft.network.StartRaidPayload;
 import com.zottaks.clashcraft.network.UpgradeBuildingPayload;
 import com.zottaks.clashcraft.village.VillageAchievement;
@@ -87,8 +88,11 @@ public class RtsScreen extends Screen {
     private double rightPressX;
     private double rightPressY;
 
-    private boolean leftDraggingWall = false;
-    private BlockPos lastPaintedWallPos = null;
+    private boolean wallDragging = false;
+    private BlockPos wallDragStart = null;
+    private final List<BlockPos> wallPreviewPositions = new ArrayList<>();
+    private final List<Boolean> wallPreviewValid = new ArrayList<>();
+    private int wallPreviewPlaceableCount = 0;
 
     private final List<ClickRegion> dynamicButtons = new ArrayList<>();
     private final List<Rect> uiBounds = new ArrayList<>();
@@ -123,6 +127,18 @@ public class RtsScreen extends Screen {
 
     public boolean isGhostValid() {
         return !isModalOpen() && ghostOrigin != null && ghostErrorKey == null;
+    }
+
+    public boolean isWallDragging() {
+        return !isModalOpen() && wallDragging;
+    }
+
+    public List<BlockPos> getWallPreviewPositions() {
+        return wallPreviewPositions;
+    }
+
+    public List<Boolean> getWallPreviewValid() {
+        return wallPreviewValid;
     }
 
     public UUID getSelectedBuildingId() {
@@ -170,6 +186,10 @@ public class RtsScreen extends Screen {
             RtsCameraController.tick(false, false, false, false, false, false);
         }
 
+        if (ClientVillageData.isSynced() && ClientVillageData.getTownHall() == null) {
+            RtsCameraController.disable();
+            return;
+        }
         if (selectedBuildingId != null && ClientVillageData.findBuilding(selectedBuildingId) == null) {
             selectedBuildingId = null;
             showInfoPopup = false;
@@ -1135,6 +1155,9 @@ public class RtsScreen extends Screen {
         int thLevel = ClientVillageData.getTownHallLevel();
         List<BuildingType> list = new ArrayList<>();
         for (BuildingType t : BuildingType.values()) {
+            if (t == BuildingType.TOWN_HALL) {
+                continue; // Town Hall is crafted and placed directly in the world
+            }
             if (t.matchesCategory(filter)) {
                 list.add(t);
             }
@@ -1431,6 +1454,18 @@ public class RtsScreen extends Screen {
             int alpha = Math.max(50, Math.round(235 * ClientVillageData.getToastAlpha()));
             topCol = (alpha << 24) | (err ? 0xD93838 : 0x3BA624);
             botCol = (alpha << 24) | (err ? 0x8F1D1D : 0x226E12);
+        } else if (!isModalOpen() && wallDragging && placingType != null && placingType.isWall()) {
+            if (wallPreviewPlaceableCount > 0) {
+                long unitCost = BuildingType.WALL.getBuildGoldCost(ClientVillageData.countByType(BuildingType.WALL));
+                text = Component.translatable("gui.clashcraft.wall_line_preview",
+                        wallPreviewPlaceableCount, wallPreviewPlaceableCount * unitCost);
+                topCol = 0xE63BA624;
+                botCol = 0xE6226E12;
+            } else {
+                text = Component.translatable("gui.clashcraft.wall_line_empty");
+                topCol = 0xE6C62828;
+                botCol = 0xE67F1616;
+            }
         } else if (!isModalOpen() && placingType != null && ghostErrorKey != null) {
             text = "gui.clashcraft.place_invalid_spacing".equals(ghostErrorKey)
                     ? Component.translatable(ghostErrorKey, BuildingInstance.MIN_BUILDING_SPACING)
@@ -1467,8 +1502,17 @@ public class RtsScreen extends Screen {
         RtsRaycast.Ray ray = RtsRaycast.screenToWorldRay(mouseX, mouseY, this.width, this.height);
         if (placingType != null) {
             hoveredBuildingId = null;
-            ghostOrigin = RtsRaycast.pickGroundForBuilding(ray, placingType);
-            ghostErrorKey = ghostOrigin != null ? validatePlacementClient(placingType, ghostOrigin) : null;
+            if (wallDragging && placingType.isWall()) {
+                BlockPos endTile = RtsRaycast.pickTileForWallLine(ray);
+                if (endTile != null) {
+                    rebuildWallPreview(endTile);
+                }
+                ghostOrigin = endTile;
+                ghostErrorKey = null;
+            } else {
+                ghostOrigin = RtsRaycast.pickGroundForBuilding(ray, placingType);
+                ghostErrorKey = ghostOrigin != null ? validatePlacementClient(placingType, ghostOrigin) : null;
+            }
         } else {
             ghostOrigin = null;
             ghostErrorKey = null;
@@ -1495,6 +1539,9 @@ public class RtsScreen extends Screen {
         if (!ClientVillageData.canAfford(gCost, eCost, emCost)) {
             return emCost > 0 ? "gui.clashcraft.place_invalid_emeralds" : "gui.clashcraft.place_invalid_resources";
         }
+        if (!ClientVillageData.isInsideBorder(origin, type)) {
+            return "gui.clashcraft.place_invalid_border";
+        }
         if (ClientVillageData.overlapsAny(origin, type)) {
             return "gui.clashcraft.place_invalid_overlap";
         }
@@ -1508,12 +1555,76 @@ public class RtsScreen extends Screen {
         return null;
     }
 
+    private void clearWallDrag() {
+        wallDragging = false;
+        wallDragStart = null;
+        wallPreviewPositions.clear();
+        wallPreviewValid.clear();
+        wallPreviewPlaceableCount = 0;
+    }
+
     private void cancelPlacement() {
         placingType = null;
         ghostOrigin = null;
         ghostErrorKey = null;
-        leftDraggingWall = false;
-        lastPaintedWallPos = null;
+        clearWallDrag();
+    }
+
+    private void rebuildWallPreview(BlockPos endTile) {
+        wallPreviewPositions.clear();
+        wallPreviewValid.clear();
+        wallPreviewPlaceableCount = 0;
+        Minecraft mc = Minecraft.getInstance();
+        if (wallDragStart == null || endTile == null || mc.level == null) {
+            return;
+        }
+        int dx = endTile.getX() - wallDragStart.getX();
+        int dz = endTile.getZ() - wallDragStart.getZ();
+        int stepX;
+        int stepZ;
+        int length;
+        if (Math.abs(dx) >= Math.abs(dz)) {
+            stepX = Integer.compare(dx, 0);
+            stepZ = 0;
+            length = Math.abs(dx);
+        } else {
+            stepX = 0;
+            stepZ = Integer.compare(dz, 0);
+            length = Math.abs(dz);
+        }
+        length = Math.min(length, 60);
+
+        BuildingType wall = BuildingType.WALL;
+        int remainingLimit = Math.max(0, wall.getMaxCount(ClientVillageData.getTownHallLevel()) - ClientVillageData.countByType(wall));
+        long remainingGold = ClientVillageData.getGold();
+        long unitCost = wall.getBuildGoldCost(ClientVillageData.countByType(wall));
+        boolean hasBuilder = !wall.requiresFreeBuilderToPlace() || ClientVillageData.getBuildersFree() > 0;
+
+        for (int i = 0; i <= length; i++) {
+            int x = wallDragStart.getX() + stepX * i;
+            int z = wallDragStart.getZ() + stepZ * i;
+            int y = BuildingBuilder.findGroundY(mc.level, x, wallDragStart.getY(), z);
+            if (y == Integer.MIN_VALUE) {
+                y = wallDragStart.getY();
+            }
+            BlockPos pos = new BlockPos(x, y, z);
+            if (ClientVillageData.isWallAt(pos)) {
+                continue; // Seamlessly extend straight from existing walls
+            }
+            boolean valid = hasBuilder
+                    && remainingLimit > 0
+                    && remainingGold >= unitCost
+                    && ClientVillageData.isInsideBorder(pos, wall)
+                    && !ClientVillageData.overlapsAny(pos, wall)
+                    && BuildingBuilder.isTerrainSuitable(mc.level, pos, wall);
+            if (valid) {
+                remainingLimit--;
+                remainingGold -= unitCost;
+                wallPreviewPlaceableCount++;
+            }
+            wallPreviewPositions.add(pos);
+            wallPreviewValid.add(valid);
+        }
     }
 
     private boolean isOverUi(double mx, double my) {
@@ -1617,23 +1728,22 @@ public class RtsScreen extends Screen {
 
             RtsRaycast.Ray ray = RtsRaycast.screenToWorldRay(mouseX, mouseY, this.width, this.height);
             if (placingType != null) {
+                if (placingType.isWall()) {
+                    BlockPos startTile = RtsRaycast.pickTileForWallLine(ray);
+                    if (startTile != null) {
+                        wallDragging = true;
+                        wallDragStart = startTile;
+                        rebuildWallPreview(startTile);
+                    }
+                    return true;
+                }
                 BlockPos origin = RtsRaycast.pickGroundForBuilding(ray, placingType);
                 if (origin != null) {
                     boolean locallyValid = validatePlacementClient(placingType, origin) == null;
                     PacketDistributor.sendToServer(new PlaceBuildingPayload(placingType, origin));
-                    if (placingType.isWall()) {
-                        leftDraggingWall = true;
-                        lastPaintedWallPos = origin;
-                    } else {
-                        playClick();
-                    }
+                    playClick();
                     if (locallyValid) {
-                        int remaining = placingType.getMaxCount(ClientVillageData.getTownHallLevel()) - ClientVillageData.countByType(placingType) - 1;
-                        if (remaining <= 0 || !placingType.isWall()) {
-                            // After placing a normal building, return to clean view like CoC;
-                            // keep wall placement open so the player can lay a full wall row!
-                            cancelPlacement();
-                        }
+                        cancelPlacement();
                     }
                 }
                 return true;
@@ -1654,8 +1764,31 @@ public class RtsScreen extends Screen {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-            leftDraggingWall = false;
-            lastPaintedWallPos = null;
+            if (wallDragging && placingType != null && placingType.isWall()) {
+                List<BlockPos> toPlace = new ArrayList<>();
+                for (int i = 0; i < wallPreviewPositions.size(); i++) {
+                    if (i < wallPreviewValid.size() && wallPreviewValid.get(i)) {
+                        toPlace.add(wallPreviewPositions.get(i));
+                    }
+                }
+                if (toPlace.isEmpty() && !wallPreviewPositions.isEmpty()) {
+                    // Single click on invalid tile: forward one position so the server toast explains why
+                    toPlace.add(wallPreviewPositions.get(0));
+                }
+                int placedCount = wallPreviewPlaceableCount;
+                clearWallDrag();
+                if (!toPlace.isEmpty()) {
+                    PacketDistributor.sendToServer(new PlaceWallLinePayload(toPlace));
+                    if (placedCount > 0) {
+                        playClick();
+                        int remaining = BuildingType.WALL.getMaxCount(ClientVillageData.getTownHallLevel())
+                                - ClientVillageData.countByType(BuildingType.WALL) - placedCount;
+                        if (remaining <= 0) {
+                            cancelPlacement();
+                        }
+                    }
+                }
+            }
             return true;
         }
         if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE) {
@@ -1667,7 +1800,9 @@ public class RtsScreen extends Screen {
             rightDragging = false;
             rightDraggedDistance = false;
             if (wasClick) {
-                if (placingType != null) {
+                if (wallDragging) {
+                    clearWallDrag();
+                } else if (placingType != null) {
                     cancelPlacement();
                 } else {
                     selectedBuildingId = null;
@@ -1685,14 +1820,11 @@ public class RtsScreen extends Screen {
         if (isModalOpen() || showInfoPopup) {
             return true;
         }
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && leftDraggingWall && placingType != null && placingType.isWall() && !isOverUi(mouseX, mouseY)) {
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && wallDragging && placingType != null && placingType.isWall()) {
             RtsRaycast.Ray ray = RtsRaycast.screenToWorldRay(mouseX, mouseY, this.width, this.height);
-            BlockPos origin = RtsRaycast.pickGroundForBuilding(ray, placingType);
-            if (origin != null && !origin.equals(lastPaintedWallPos)) {
-                if (validatePlacementClient(placingType, origin) == null) {
-                    PacketDistributor.sendToServer(new PlaceBuildingPayload(placingType, origin));
-                    lastPaintedWallPos = origin;
-                }
+            BlockPos endTile = RtsRaycast.pickTileForWallLine(ray);
+            if (endTile != null) {
+                rebuildWallPreview(endTile);
             }
             return true;
         }

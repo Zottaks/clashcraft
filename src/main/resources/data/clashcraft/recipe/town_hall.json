@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "BBB",
+    "LGL",
+    "CDC"
+  ],
+  "key": {
+    "B": {
+      "item": "minecraft:brick"
+    },
+    "L": {
+      "tag": "minecraft:logs"
+    },
+    "G": {
+      "item": "minecraft:gold_ingot"
+    },
+    "C": {
+      "item": "minecraft:cobblestone"
+    },
+    "D": {
+      "tag": "minecraft:wooden_doors"
+    }
+  },
+  "result": {
+    "id": "clashcraft:town_hall",
+    "count": 1
+  }
+}

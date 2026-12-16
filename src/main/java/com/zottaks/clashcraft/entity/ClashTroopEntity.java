@@ -3,11 +3,13 @@ package com.zottaks.clashcraft.entity;
 import com.zottaks.clashcraft.building.BuildingInstance;
 import com.zottaks.clashcraft.building.BuildingType;
 import com.zottaks.clashcraft.village.PlayerVillage;
+import com.zottaks.clashcraft.village.VillageFx;
 import com.zottaks.clashcraft.village.VillageSavedData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
@@ -107,6 +109,14 @@ public abstract class ClashTroopEntity extends Monster {
                 }
                 this.discard();
             }
+        }
+    }
+
+    @Override
+    public void playSound(SoundEvent sound, float volume, float pitch) {
+        super.playSound(sound, volume, pitch);
+        if (!this.level().isClientSide && !this.isSilent() && this.level() instanceof ServerLevel sl) {
+            VillageFx.forwardSoundToDistantPlayers(sl, getX(), getY(), getZ(), sound, getSoundSource(), volume, pitch);
         }
     }
 
@@ -217,14 +227,14 @@ public abstract class ClashTroopEntity extends Monster {
                 } else {
                     swingCooldown = mob.getRaidSwingInterval();
                     mob.swing(InteractionHand.MAIN_HAND);
-                    level.sendParticles(ParticleTypes.CRIT, nearX, cy + 0.9, nearZ, 4, 0.25, 0.25, 0.25, 0.05);
-                    level.playSound(null, nearX, cy, nearZ,
+                    VillageFx.spawnParticles(level, ParticleTypes.CRIT, nearX, cy + 0.9, nearZ, 4, 0.25, 0.25, 0.25, 0.05);
+                    VillageFx.playSound(level, nearX, cy, nearZ,
                             type.isWall() ? SoundEvents.STONE_HIT : SoundEvents.WOOD_HIT,
-                            SoundSource.HOSTILE, 0.55F, 0.95F);
+                            SoundSource.HOSTILE, 0.65F, 0.95F);
                     if (mob.stealsStoredResources() && type.isCollector() && target.getStoredResource() >= 4.0) {
                         target.setStoredResource(target.getStoredResource() - 2.0);
                         VillageSavedData.get(level).setDirty();
-                        level.sendParticles(ParticleTypes.HAPPY_VILLAGER, nearX, cy + 1.1, nearZ, 3, 0.2, 0.2, 0.2, 0.02);
+                        VillageFx.spawnParticles(level, ParticleTypes.HAPPY_VILLAGER, nearX, cy + 1.1, nearZ, 3, 0.2, 0.2, 0.2, 0.02);
                     }
                 }
             } else {

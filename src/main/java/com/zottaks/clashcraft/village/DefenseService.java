@@ -3,7 +3,9 @@ package com.zottaks.clashcraft.village;
 import com.zottaks.clashcraft.building.BuildingInstance;
 import com.zottaks.clashcraft.building.BuildingLevelStats;
 import com.zottaks.clashcraft.building.BuildingType;
+import com.zottaks.clashcraft.entity.ArcherGarrisonEntity;
 import com.zottaks.clashcraft.entity.ClashTroopEntity;
+import com.zottaks.clashcraft.entity.VillageCitizenEntity;
 import com.zottaks.clashcraft.registry.ModEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
@@ -33,8 +35,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Handles automated firing of defensive buildings (Cannon, Archer Tower, Wizard Tower)
- * and spawning Clash of Clans-style raid waves.
+ * Handles automated firing of defensive buildings (Cannon, Archer Tower, Wizard Tower),
+ * Archer Tower garrison perches, strolling Clash of Clans village citizens,
+ * and spawning raid waves from outside the village border.
  */
 public final class DefenseService {
     private static final Map<UUID, Long> LAST_FIRE_TICK = new HashMap<>();
@@ -48,10 +51,123 @@ public final class DefenseService {
         LAST_FIRE_TICK.remove(buildingId);
     }
 
+    public static Vec3 getArcherPerch(BuildingInstance tower) {
+        double yOffset = switch (tower.getLevel()) {
+            case 1 -> 4.06; // Green carpet atop Lv1 oak planks
+            case 2 -> 5.06; // Lime carpet atop Lv2 spruce planks
+            default -> 7.0; // Emerald pedestal atop Lv3 gold/deepslate bastion
+        };
+        return new Vec3(
+                tower.getOrigin().getX() + 1.5,
+                tower.getOrigin().getY() + yOffset,
+                tower.getOrigin().getZ() + 1.5
+        );
+    }
+
+    public static void removeTowerArcher(ServerLevel level, BuildingInstance tower) {
+        if (tower == null || tower.getType() != BuildingType.ARCHER_TOWER) {
+            return;
+        }
+        AABB box = new AABB(tower.getOrigin()).inflate(4.0, 12.0, 4.0);
+        for (ArcherGarrisonEntity archer : level.getEntitiesOfClass(ArcherGarrisonEntity.class, box)) {
+            if (tower.getId().equals(archer.getTowerId())) {
+                archer.discard();
+            }
+        }
+    }
+
+    public static void ensureTowerArcher(ServerLevel level, BuildingInstance tower) {
+        if (tower == null || tower.getType() != BuildingType.ARCHER_TOWER
+                || tower.isBusy() || tower.getLevel() <= 0 || !level.isLoaded(tower.getOrigin())) {
+            return;
+        }
+        Vec3 perch = getArcherPerch(tower);
+        AABB box = new AABB(tower.getOrigin()).inflate(4.0, 12.0, 4.0);
+        List<ArcherGarrisonEntity> existing = level.getEntitiesOfClass(ArcherGarrisonEntity.class, box,
+                a -> tower.getId().equals(a.getTowerId()) && a.isAlive());
+        if (!existing.isEmpty()) {
+            // Keep first archer properly positioned on updated perch; discard duplicates
+            existing.get(0).bindToTower(tower.getOwnerId(), tower.getId(), perch);
+            for (int i = 1; i < existing.size(); i++) {
+                existing.get(i).discard();
+            }
+            return;
+        }
+        ArcherGarrisonEntity archer = ModEntities.ARCHER.get().create(level);
+        if (archer != null) {
+            archer.bindToTower(tower.getOwnerId(), tower.getId(), perch);
+            level.addFreshEntity(archer);
+        }
+    }
+
+    private static ArcherGarrisonEntity findTowerArcher(ServerLevel level, BuildingInstance tower) {
+        AABB box = new AABB(tower.getOrigin()).inflate(4.0, 12.0, 4.0);
+        for (ArcherGarrisonEntity archer : level.getEntitiesOfClass(ArcherGarrisonEntity.class, box)) {
+            if (tower.getId().equals(archer.getTowerId()) && archer.isAlive()) {
+                return archer;
+            }
+        }
+        return null;
+    }
+
+    public static void ensureVillageCitizens(ServerLevel level, PlayerVillage village) {
+        BuildingInstance th = village.getTownHall();
+        if (th == null || !level.isLoaded(th.getOrigin())) {
+            return;
+        }
+        int thLevel = Math.max(1, th.isBusy() ? Math.max(1, th.getLevel()) : th.getLevel());
+        int targetCount = switch (thLevel) {
+            case 1 -> 3;
+            case 2 -> 5;
+            default -> 7;
+        };
+        int cx = VillageTerritory.centerX(th);
+        int cz = VillageTerritory.centerZ(th);
+        int cy = th.getOrigin().getY();
+        AABB area = new AABB(cx - VillageTerritory.BORDER_HALF - 16, cy - 16, cz - VillageTerritory.BORDER_HALF - 16,
+                cx + VillageTerritory.BORDER_HALF + 16, cy + 32, cz + VillageTerritory.BORDER_HALF + 16);
+        List<VillageCitizenEntity> existing = level.getEntitiesOfClass(VillageCitizenEntity.class, area,
+                c -> village.getOwnerId().equals(c.getOwnerId()) && c.isAlive());
+        int missing = targetCount - existing.size();
+        for (int i = 0; i < missing; i++) {
+            VillageCitizenEntity citizen = ModEntities.VILLAGER.get().create(level);
+            if (citizen != null) {
+                double angle = (i * 1.9) + level.random.nextDouble();
+                double sx = cx + 0.5 + Math.cos(angle) * 5.0;
+                double sz = cz + 0.5 + Math.sin(angle) * 5.0;
+                citizen.moveTo(sx, cy + 1.0, sz, level.random.nextFloat() * 360.0F, 0.0F);
+                citizen.setOwnerId(village.getOwnerId());
+                level.addFreshEntity(citizen);
+            }
+        }
+    }
+
+    public static void removeVillageCitizens(ServerLevel level, UUID ownerId, BuildingInstance townHall) {
+        if (townHall == null) {
+            return;
+        }
+        Vec3 c = townHall.getCenter();
+        AABB area = new AABB(c.x - 96, c.y - 32, c.z - 96, c.x + 96, c.y + 48, c.z + 96);
+        for (VillageCitizenEntity citizen : level.getEntitiesOfClass(VillageCitizenEntity.class, area)) {
+            if (ownerId.equals(citizen.getOwnerId())) {
+                citizen.discard();
+            }
+        }
+    }
+
     /**
      * Ticks all completed defense buildings in a village. Returns true if any kill/bounty changed village state.
      */
     public static boolean tickDefenses(ServerLevel level, PlayerVillage village, long gameTime) {
+        if (gameTime % 60L == 0L) {
+            for (BuildingInstance b : village.getBuildings()) {
+                if (b.getType() == BuildingType.ARCHER_TOWER && !b.isBusy() && b.getLevel() > 0) {
+                    ensureTowerArcher(level, b);
+                }
+            }
+            ensureVillageCitizens(level, village);
+        }
+
         boolean changed = false;
         for (BuildingInstance b : village.getBuildings()) {
             if (!b.getType().isDefense() || b.isBusy() || b.getLevel() <= 0) {
@@ -68,7 +184,9 @@ public final class DefenseService {
             if (!level.isLoaded(b.getOrigin())) {
                 continue;
             }
-            Vec3 muzzle = new Vec3(
+            Vec3 muzzle = (b.getType() == BuildingType.ARCHER_TOWER)
+                    ? getArcherPerch(b).add(0.0, 1.35, 0.0)
+                    : new Vec3(
                     b.getOrigin().getX() + b.getType().getSizeX() * 0.5,
                     b.getOrigin().getY() + Math.max(1.8, stats.height() - 0.35),
                     b.getOrigin().getZ() + b.getType().getSizeZ() * 0.5
@@ -78,6 +196,12 @@ public final class DefenseService {
                 continue;
             }
             LAST_FIRE_TICK.put(b.getId(), gameTime);
+            if (b.getType() == BuildingType.ARCHER_TOWER) {
+                ArcherGarrisonEntity archer = findTowerArcher(level, b);
+                if (archer != null) {
+                    archer.aimAndShootAt(target.getEyePosition());
+                }
+            }
             if (fireAt(level, village, b.getType(), stats, muzzle, target)) {
                 changed = true;
             }
@@ -124,19 +248,19 @@ public final class DefenseService {
         switch (type) {
             case CANNON -> {
                 spawnTrail(level, muzzle, impact, ParticleTypes.SMOKE, 10, 0.35);
-                level.sendParticles(ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 6, 0.15, 0.15, 0.15, 0.04);
-                level.sendParticles(ParticleTypes.EXPLOSION, impact.x, impact.y, impact.z, 1, 0.0, 0.0, 0.0, 0.0);
-                level.playSound(null, muzzle.x, muzzle.y, muzzle.z, SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.BLOCKS, 0.9F, 0.65F);
+                VillageFx.spawnParticles(level, ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 6, 0.15, 0.15, 0.15, 0.04);
+                VillageFx.spawnParticles(level, ParticleTypes.EXPLOSION, impact.x, impact.y, impact.z, 1, 0.0, 0.0, 0.0, 0.0);
+                VillageFx.playSound(level, muzzle.x, muzzle.y, muzzle.z, SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.BLOCKS, 0.95F, 0.65F);
             }
             case ARCHER_TOWER -> {
                 spawnTrail(level, muzzle, impact, ParticleTypes.CRIT, 12, 0.65);
-                level.playSound(null, muzzle.x, muzzle.y, muzzle.z, SoundEvents.ARROW_SHOOT, SoundSource.BLOCKS, 0.85F, 1.25F);
-                level.playSound(null, impact.x, impact.y, impact.z, SoundEvents.ARROW_HIT, SoundSource.BLOCKS, 0.55F, 1.15F);
+                VillageFx.playSound(level, muzzle.x, muzzle.y, muzzle.z, SoundEvents.ARROW_SHOOT, SoundSource.BLOCKS, 0.9F, 1.25F);
+                VillageFx.playSound(level, impact.x, impact.y, impact.z, SoundEvents.ARROW_HIT, SoundSource.BLOCKS, 0.6F, 1.15F);
             }
             case WIZARD_TOWER -> {
                 spawnTrail(level, muzzle, impact, ParticleTypes.WITCH, 14, 0.55);
-                level.sendParticles(ParticleTypes.DRAGON_BREATH, impact.x, impact.y, impact.z, 14, 0.9, 0.4, 0.9, 0.03);
-                level.playSound(null, muzzle.x, muzzle.y, muzzle.z, SoundEvents.EVOKER_CAST_SPELL, SoundSource.BLOCKS, 0.85F, 1.35F);
+                VillageFx.spawnParticles(level, ParticleTypes.DRAGON_BREATH, impact.x, impact.y, impact.z, 14, 0.9, 0.4, 0.9, 0.03);
+                VillageFx.playSound(level, muzzle.x, muzzle.y, muzzle.z, SoundEvents.EVOKER_CAST_SPELL, SoundSource.BLOCKS, 0.9F, 1.35F);
             }
             default -> {
             }
@@ -182,7 +306,7 @@ public final class DefenseService {
             village.incrementDefenseKills();
             int bounty = (victim instanceof ClashTroopEntity troop) ? troop.getGoldBounty() : 10;
             village.addGoldClamped(bounty);
-            level.sendParticles(ParticleTypes.HAPPY_VILLAGER, victim.getX(), victim.getY() + 1.0, victim.getZ(),
+            VillageFx.spawnParticles(level, ParticleTypes.HAPPY_VILLAGER, victim.getX(), victim.getY() + 1.0, victim.getZ(),
                     6, 0.3, 0.4, 0.3, 0.05);
             return true;
         }
@@ -195,7 +319,7 @@ public final class DefenseService {
             double x = Mth.lerp(t, from.x, to.x);
             double z = Mth.lerp(t, from.z, to.z);
             double y = Mth.lerp(t, from.y, to.y) + Math.sin(t * Math.PI) * arcHeight;
-            level.sendParticles(particle, x, y, z, 1, 0.02, 0.02, 0.02, 0.0);
+            VillageFx.spawnParticles(level, particle, x, y, z, 1, 0.02, 0.02, 0.02, 0.0);
         }
     }
 
@@ -206,8 +330,7 @@ public final class DefenseService {
     }
 
     /**
-     * Spawns a Clash of Clans raid wave around the perimeter of the player's village.
-     * Returns the number of mobs spawned.
+     * Spawns a Clash of Clans raid wave right outside the village's square border edge.
      */
     public static int spawnRaidWave(ServerLevel level, PlayerVillage village, int tier, boolean enforceCooldown) {
         long now = level.getGameTime();
@@ -219,15 +342,9 @@ public final class DefenseService {
             return 0;
         }
 
-        // Measure outer radius of the village so raiders spawn just outside walls/buildings
-        Vec3 center = anchor.getCenter();
-        double maxRadius = 18.0;
-        for (BuildingInstance b : village.getBuildings()) {
-            double d = Math.hypot(b.getCenter().x - center.x, b.getCenter().z - center.z);
-            if (d + 10.0 > maxRadius) {
-                maxRadius = Math.min(44.0, d + 10.0);
-            }
-        }
+        int cx = VillageTerritory.centerX(anchor);
+        int cz = VillageTerritory.centerZ(anchor);
+        int edgeDist = VillageTerritory.BUILD_HALF + 2;
 
         int clampedTier = Mth.clamp(tier, 1, 3);
         int barbarians = switch (clampedTier) {
@@ -252,12 +369,22 @@ public final class DefenseService {
         for (int i = 0; i < goblins; i++) roster.add(ModEntities.GOBLIN.get());
 
         RandomSource rng = level.getRandom();
-        double baseAngle = rng.nextDouble() * Math.PI * 2.0;
+        int side = rng.nextInt(4); // 0=N, 1=S, 2=W, 3=E
+        int baseOffset = rng.nextInt(17) - 8;
         int spawned = 0;
         for (int i = 0; i < roster.size(); i++) {
-            double angle = baseAngle + (i - roster.size() * 0.5) * 0.22 + (rng.nextDouble() - 0.5) * 0.08;
-            int sx = Mth.floor(center.x + Math.cos(angle) * maxRadius);
-            int sz = Mth.floor(center.z + Math.sin(angle) * maxRadius);
+            int spread = baseOffset + (i - roster.size() / 2) * 2 + rng.nextInt(2);
+            spread = Mth.clamp(spread, -VillageTerritory.BUILD_HALF + 2, VillageTerritory.BUILD_HALF - 2);
+            int sx = switch (side) {
+                case 0, 1 -> cx + spread;
+                case 2 -> cx - edgeDist;
+                default -> cx + edgeDist;
+            };
+            int sz = switch (side) {
+                case 0 -> cz - edgeDist;
+                case 1 -> cz + edgeDist;
+                default -> cz + spread;
+            };
             BlockPos probe = new BlockPos(sx, anchor.getOrigin().getY(), sz);
             if (!level.isLoaded(probe)) {
                 continue;
@@ -267,16 +394,17 @@ public final class DefenseService {
             if (mob == null) {
                 continue;
             }
-            mob.moveTo(sx + 0.5, sy, sz + 0.5, (float) Math.toDegrees(Math.atan2(center.z - sz, center.x - sx)) - 90.0F, 0.0F);
+            mob.moveTo(sx + 0.5, sy, sz + 0.5, (float) Math.toDegrees(Math.atan2(cz - sz, cx - sx)) - 90.0F, 0.0F);
             mob.setRaidOwner(village.getOwnerId());
             if (level.addFreshEntity(mob)) {
-                level.sendParticles(ParticleTypes.SMOKE, sx + 0.5, sy + 0.8, sz + 0.5, 8, 0.3, 0.4, 0.3, 0.02);
+                VillageFx.spawnParticles(level, ParticleTypes.SMOKE, sx + 0.5, sy + 0.8, sz + 0.5, 8, 0.3, 0.4, 0.3, 0.02);
                 spawned++;
             }
         }
         if (spawned > 0) {
             LAST_RAID_TICK.put(village.getOwnerId(), now);
-            level.playSound(null, center.x, center.y, center.z, SoundEvents.RAVAGER_ROAR, SoundSource.HOSTILE, 1.3F, 0.9F);
+            VillageFx.playSound(level, cx + 0.5, anchor.getOrigin().getY() + 2.0, cz + 0.5,
+                    SoundEvents.RAVAGER_ROAR, SoundSource.HOSTILE, 1.3F, 0.9F);
         }
         return spawned;
     }

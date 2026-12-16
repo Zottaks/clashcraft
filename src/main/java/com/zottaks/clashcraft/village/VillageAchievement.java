@@ -11,11 +11,11 @@ import java.util.function.Supplier;
  * Clash of Clans-style village achievements granting Emeralds when claimed.
  */
 public enum VillageAchievement {
-    FIRST_TH("first_th", 1, 30, () -> Items.RED_TERRACOTTA),
-    TH_2("th_2", 2, 60, () -> Items.RED_TERRACOTTA),
-    TH_3("th_3", 3, 120, () -> Items.NETHER_STAR),
-    HUT_1("hut_1", 1, 25, () -> Items.MACE),
-    HUT_2("hut_2", 2, 50, () -> Items.MACE),
+    FIRST_TH("first_th", 1, 50, () -> Items.RED_TERRACOTTA),
+    TH_2("th_2", 2, 80, () -> Items.RED_TERRACOTTA),
+    TH_3("th_3", 3, 150, () -> Items.NETHER_STAR),
+    HUT_1("hut_1", 1, 40, () -> Items.MACE),
+    HUT_2("hut_2", 2, 60, () -> Items.MACE),
     COLLECT_GOLD_500("collect_gold_500", 500, 30, () -> Items.GOLD_INGOT),
     COLLECT_GOLD_3000("collect_gold_3000", 3000, 75, () -> Items.GOLD_BLOCK),
     COLLECT_ELIXIR_500("collect_elixir_500", 500, 30, () -> Items.AMETHYST_SHARD),

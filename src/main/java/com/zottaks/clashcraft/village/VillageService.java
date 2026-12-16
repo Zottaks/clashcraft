@@ -7,17 +7,24 @@ import com.zottaks.clashcraft.building.BuildingType;
 import com.zottaks.clashcraft.config.ClashCraftConfig;
 import com.zottaks.clashcraft.network.ActionFeedbackPayload;
 import com.zottaks.clashcraft.network.SyncVillagePayload;
+import com.zottaks.clashcraft.registry.ModItems;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 public final class VillageService {
@@ -125,6 +132,11 @@ public final class VillageService {
             village.incrementUpgradesCompleted();
         }
         BuildingBuilder.placeCompletedBuilding(level, building);
+        if (building.getType() == BuildingType.ARCHER_TOWER) {
+            DefenseService.ensureTowerArcher(level, building);
+        } else if (building.getType() == BuildingType.TOWN_HALL) {
+            DefenseService.ensureVillageCitizens(level, village);
+        }
         data.addProtectionFor(building);
         data.setDirty();
         boolean unlocked = checkAchievements(data, village, owner);
@@ -139,9 +151,179 @@ public final class VillageService {
         }
     }
 
+    /**
+     * Places the player's Level 1 Town Hall from the crafted {@code clashcraft:town_hall} item,
+     * terraforms the surrounding Clash of Clans clearing with borders, and spawns village citizens.
+     */
+    public static boolean tryPlaceTownHallFromItem(ServerPlayer player, BlockPos origin) {
+        ServerLevel level = player.serverLevel();
+        VillageSavedData data = VillageSavedData.get(level);
+        PlayerVillage village = data.getOrCreate(player.getUUID());
+
+        if (village.getTownHall() != null) {
+            player.displayClientMessage(Component.translatable("msg.clashcraft.err.th_already_placed").withStyle(ChatFormatting.RED), true);
+            return false;
+        }
+        int minY = level.getMinBuildHeight() + 2;
+        int maxY = level.getMaxBuildHeight() - 18;
+        if (origin.getY() < minY || origin.getY() > maxY || !level.isLoaded(origin)) {
+            player.displayClientMessage(Component.translatable("msg.clashcraft.err.terrain").withStyle(ChatFormatting.RED), true);
+            return false;
+        }
+        // Prevent overlapping another player's protected buildings within the terraformed clearing
+        if (data.overlapsAnyBuilding(origin, BuildingType.TOWN_HALL)) {
+            player.displayClientMessage(Component.translatable("msg.clashcraft.err.overlap").withStyle(ChatFormatting.RED), true);
+            return false;
+        }
+        int cx = origin.getX() + BuildingType.TOWN_HALL.getSizeX() / 2;
+        int cz = origin.getZ() + BuildingType.TOWN_HALL.getSizeZ() / 2;
+        int minDist = (VillageTerritory.BORDER_HALF + 4) * 2;
+        for (PlayerVillage other : data.getAllVillages()) {
+            if (other.getOwnerId().equals(player.getUUID())) continue;
+            BuildingInstance otherTh = other.getTownHall();
+            if (otherTh != null) {
+                int ox = VillageTerritory.centerX(otherTh);
+                int oz = VillageTerritory.centerZ(otherTh);
+                if (Math.abs(cx - ox) < minDist && Math.abs(cz - oz) < minDist) {
+                    player.displayClientMessage(Component.translatable("msg.clashcraft.err.too_close_village").withStyle(ChatFormatting.RED), true);
+                    return false;
+                }
+            }
+        }
+
+        // Terraform the surrounding Clash of Clans meadow, border path, and pine forest ring
+        VillageTerritory.terraformAroundTownHall(level, origin, null);
+
+        BuildingInstance townHall = new BuildingInstance(
+                UUID.randomUUID(),
+                player.getUUID(),
+                BuildingType.TOWN_HALL,
+                origin,
+                1, 0, 0L, 0L, 0.0
+        );
+        village.addBuilding(townHall);
+        BuildingBuilder.placeCompletedBuilding(level, townHall);
+        data.addProtectionFor(townHall);
+        data.setDirty();
+
+        DefenseService.ensureVillageCitizens(level, village);
+        checkAchievements(data, village, player);
+        player.sendSystemMessage(Component.translatable("msg.clashcraft.th_founded").withStyle(ChatFormatting.GOLD));
+        syncPlayer(player);
+        return true;
+    }
+
+    public static boolean terraformExistingVillage(ServerPlayer player) {
+        ServerLevel level = player.serverLevel();
+        VillageSavedData data = VillageSavedData.get(level);
+        PlayerVillage village = data.getOrCreate(player.getUUID());
+        BuildingInstance th = village.getTownHall();
+        if (th == null) {
+            return false;
+        }
+        VillageTerritory.terraformAroundTownHall(level, th.getOrigin(), data);
+        DefenseService.ensureVillageCitizens(level, village);
+        syncPlayer(player);
+        return true;
+    }
+
+    public static void tryPlaceWallLine(ServerPlayer player, List<BlockPos> rawPositions) {
+        ServerLevel level = player.serverLevel();
+        if (rawPositions == null || rawPositions.isEmpty()) {
+            return;
+        }
+        VillageSavedData data = VillageSavedData.get(level);
+        PlayerVillage village = data.getOrCreate(player.getUUID());
+        BuildingInstance th = village.getTownHall();
+        if (th == null || village.getTownHallLevel() < 1) {
+            sendFeedback(player, "msg.clashcraft.err.need_th", true);
+            return;
+        }
+        BuildingType wall = BuildingType.WALL;
+        if (wall.requiresFreeBuilderToPlace() && !village.hasFreeBuilder()) {
+            sendFeedback(player, "msg.clashcraft.err.no_builder", true,
+                    String.valueOf(village.getBusyBuilders()),
+                    String.valueOf(village.getBuilderCount()));
+            return;
+        }
+
+        Set<BlockPos> unique = new LinkedHashSet<>(rawPositions);
+        int maxCount = wall.getMaxCount(village.getTownHallLevel());
+        int currentCount = village.countByType(wall);
+        int placed = 0;
+        String firstError = null;
+        String[] firstErrorArgs = new String[0];
+        BlockPos lastPlaced = null;
+
+        for (BlockPos origin : unique) {
+            if (placed >= 100) break;
+            if (player.blockPosition().distSqr(origin) > MAX_PLACEMENT_DISTANCE_SQR || !level.isLoaded(origin)) {
+                if (firstError == null) firstError = "msg.clashcraft.err.terrain";
+                continue;
+            }
+            if (!VillageTerritory.isInsideBuildArea(th, origin, wall)) {
+                if (firstError == null) firstError = "msg.clashcraft.err.border";
+                continue;
+            }
+            if (data.overlapsAnyBuilding(origin, wall)) {
+                // Quietly skip existing walls/buildings when extending a row
+                if (firstError == null && unique.size() == 1) firstError = "msg.clashcraft.err.overlap";
+                continue;
+            }
+            if (currentCount >= maxCount) {
+                if (firstError == null) {
+                    firstError = "msg.clashcraft.err.limit";
+                    firstErrorArgs = new String[]{"key:building.clashcraft." + wall.getId()};
+                }
+                break;
+            }
+            long goldCost = wall.getBuildGoldCost(currentCount);
+            long elixirCost = wall.getBuildElixirCost(currentCount);
+            if (!village.canAfford(goldCost, elixirCost)) {
+                if (firstError == null) firstError = "msg.clashcraft.err.no_resources";
+                break;
+            }
+            if (!BuildingBuilder.isTerrainSuitable(level, origin, wall)) {
+                if (firstError == null) firstError = "msg.clashcraft.err.terrain";
+                continue;
+            }
+
+            village.spend(goldCost, elixirCost);
+            BuildingInstance instance = new BuildingInstance(
+                    UUID.randomUUID(), player.getUUID(), wall, origin,
+                    1, 0, 0L, 0L, 0.0
+            );
+            village.addBuilding(instance);
+            BuildingBuilder.placeCompletedBuildingSilent(level, instance);
+            data.addProtectionFor(instance);
+            currentCount++;
+            placed++;
+            lastPlaced = origin;
+        }
+
+        if (placed > 0) {
+            data.setDirty();
+            if (lastPlaced != null) {
+                VillageFx.playSound(level, lastPlaced.getX() + 0.5, lastPlaced.getY() + 1.0, lastPlaced.getZ() + 0.5,
+                        SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 0.95F, 1.05F);
+                VillageFx.spawnParticles(level, ParticleTypes.CLOUD,
+                        lastPlaced.getX() + 0.5, lastPlaced.getY() + 1.4, lastPlaced.getZ() + 0.5,
+                        Math.min(20, 4 + placed * 2), 0.6, 0.4, 0.6, 0.02);
+            }
+            checkAchievements(data, village, player);
+            syncPlayer(player);
+        } else if (firstError != null) {
+            sendFeedback(player, firstError, true, firstErrorArgs);
+        }
+    }
+
     public static void tryPlaceBuilding(ServerPlayer player, BuildingType type, BlockPos origin) {
         ServerLevel level = player.serverLevel();
         if (type == null || origin == null) {
+            return;
+        }
+        if (type == BuildingType.TOWN_HALL) {
+            sendFeedback(player, "msg.clashcraft.err.craft_th", true);
             return;
         }
         if (player.blockPosition().distSqr(origin) > MAX_PLACEMENT_DISTANCE_SQR) {
@@ -155,9 +337,15 @@ public final class VillageService {
 
         VillageSavedData data = VillageSavedData.get(level);
         PlayerVillage village = data.getOrCreate(player.getUUID());
+        BuildingInstance townHall = village.getTownHall();
 
-        if (type != BuildingType.TOWN_HALL && village.getTownHallLevel() < 1) {
+        if (townHall == null || village.getTownHallLevel() < 1) {
             sendFeedback(player, "msg.clashcraft.err.need_th", true);
+            return;
+        }
+
+        if (!VillageTerritory.isInsideBuildArea(townHall, origin, type)) {
+            sendFeedback(player, "msg.clashcraft.err.border", true);
             return;
         }
 
@@ -217,6 +405,9 @@ public final class VillageService {
         village.addBuilding(instance);
         if (instant) {
             BuildingBuilder.placeCompletedBuilding(level, instance);
+            if (type == BuildingType.ARCHER_TOWER) {
+                DefenseService.ensureTowerArcher(level, instance);
+            }
         } else {
             BuildingBuilder.placeScaffolding(level, instance);
         }
@@ -278,6 +469,11 @@ public final class VillageService {
             building.setTargetLevel(0);
             village.incrementUpgradesCompleted();
             BuildingBuilder.placeCompletedBuilding(level, building);
+            if (building.getType() == BuildingType.ARCHER_TOWER) {
+                DefenseService.ensureTowerArcher(level, building);
+            } else if (building.getType() == BuildingType.TOWN_HALL) {
+                DefenseService.ensureVillageCitizens(level, village);
+            }
             data.addProtectionFor(building);
             data.setDirty();
             boolean unlocked = checkAchievements(data, village, player);
@@ -288,6 +484,7 @@ public final class VillageService {
             }
         } else {
             building.startTask(next.level(), level.getGameTime(), durationTicks);
+            DefenseService.removeTowerArcher(level, building);
             BuildingBuilder.placeScaffolding(level, building);
             data.addProtectionFor(building);
             data.setDirty();
@@ -415,8 +612,17 @@ public final class VillageService {
         long refundElixir = building.getType().getCumulativeElixirCost(paidLevel, tierIdx) / 2L;
         long refundEmeralds = building.getType().getCumulativeEmeraldCost(paidLevel, tierIdx) / 2L;
 
+        boolean wasTownHall = building.getType() == BuildingType.TOWN_HALL;
         village.removeBuilding(buildingId);
         DefenseService.forgetBuilding(buildingId);
+        DefenseService.removeTowerArcher(level, building);
+        if (wasTownHall) {
+            DefenseService.removeVillageCitizens(level, player.getUUID(), building);
+            ItemStack thItem = new ItemStack(ModItems.TOWN_HALL.get());
+            if (!player.getInventory().add(thItem)) {
+                player.drop(thItem, false);
+            }
+        }
         BuildingBuilder.clearForDemolition(level, building);
         village.addGoldClamped(refundGold);
         village.addElixirClamped(refundElixir);
@@ -500,10 +706,13 @@ public final class VillageService {
         VillageSavedData data = VillageSavedData.get(level);
         PlayerVillage village = data.getOrCreate(player.getUUID());
         int count = village.getBuildings().size();
+        BuildingInstance th = village.getTownHall();
         for (BuildingInstance building : village.getBuildings()) {
             DefenseService.forgetBuilding(building.getId());
+            DefenseService.removeTowerArcher(level, building);
             BuildingBuilder.clearForDemolition(level, building);
         }
+        DefenseService.removeVillageCitizens(level, player.getUUID(), th);
         village.clearBuildings();
         village.setGold(ClashCraftConfig.COMMON.startingGold.get());
         village.setElixir(ClashCraftConfig.COMMON.startingElixir.get());

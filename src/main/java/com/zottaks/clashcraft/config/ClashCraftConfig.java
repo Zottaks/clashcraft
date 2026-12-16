@@ -45,7 +45,7 @@ public final class ClashCraftConfig {
                     .defineInRange("startingEmeralds", 0L, 0L, 1_000_000L);
             startingBuilders = builder
                     .comment("Base number of builders available before building Builder's Huts.")
-                    .defineInRange("startingBuilders", 1, 1, 10);
+                    .defineInRange("startingBuilders", 2, 1, 10);
             buildTimeMultiplier = builder
                     .comment("Multiplier applied to construction and upgrade durations (1.0 = fast default, 0.2 = 5x faster, 6.0 = slower).")
                     .defineInRange("buildTimeMultiplier", 1.0, 0.05, 100.0);

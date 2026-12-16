@@ -30,5 +30,9 @@ public class ClashCraftClient {
                 ctx -> new ClashTroopRenderer<>(ctx, ClashCraftMod.id("textures/entity/goblin.png"), 0.36F, 0.72F));
         event.registerEntityRenderer(ModEntities.GIANT.get(),
                 ctx -> new ClashTroopRenderer<>(ctx, ClashCraftMod.id("textures/entity/giant.png"), 0.78F, 1.45F));
+        event.registerEntityRenderer(ModEntities.ARCHER.get(),
+                ctx -> new ClashTroopRenderer<>(ctx, ClashCraftMod.id("textures/entity/archer.png"), 0.35F, 0.90F));
+        event.registerEntityRenderer(ModEntities.VILLAGER.get(),
+                ctx -> new ClashTroopRenderer<>(ctx, ClashCraftMod.id("textures/entity/villager.png"), 0.40F, 0.88F));
     }
 }

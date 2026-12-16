@@ -108,6 +108,18 @@ public final class ClashCraftCommands {
                                     ctx.getSource().sendSuccess(() -> Component.translatable("cmd.clashcraft.finish", count), false);
                                     return 1;
                                 }))
+                        .then(Commands.literal("terraform")
+                                .requires(src -> src.hasPermission(2))
+                                .executes(ctx -> {
+                                    ServerPlayer player = ctx.getSource().getPlayerOrException();
+                                    boolean ok = VillageService.terraformExistingVillage(player);
+                                    if (!ok) {
+                                        ctx.getSource().sendFailure(Component.translatable("msg.clashcraft.err.need_th"));
+                                        return 0;
+                                    }
+                                    ctx.getSource().sendSuccess(() -> Component.translatable("cmd.clashcraft.terraform"), false);
+                                    return 1;
+                                }))
                         .then(Commands.literal("clear")
                                 .requires(src -> src.hasPermission(2))
                                 .executes(ctx -> {

@@ -1,14 +1,14 @@
 package com.zottaks.clashcraft.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.zottaks.clashcraft.entity.ClashTroopEntity;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Mob;
 
-public class ClashTroopRenderer<T extends ClashTroopEntity> extends HumanoidMobRenderer<T, HumanoidModel<T>> {
+public class ClashTroopRenderer<T extends Mob> extends HumanoidMobRenderer<T, HumanoidModel<T>> {
     private final ResourceLocation texture;
     private final float visualScale;
 

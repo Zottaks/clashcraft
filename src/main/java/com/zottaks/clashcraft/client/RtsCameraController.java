@@ -4,9 +4,15 @@ import com.mojang.blaze3d.platform.Window;
 import com.zottaks.clashcraft.building.BuildingInstance;
 import com.zottaks.clashcraft.config.ClashCraftConfig;
 import com.zottaks.clashcraft.network.RequestSyncPayload;
+import com.zottaks.clashcraft.village.VillageTerritory;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Camera;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -27,7 +33,16 @@ public final class RtsCameraController {
     public static final float ORTHO_NEAR = -1500.0F;
     public static final float ORTHO_FAR = 1500.0F;
 
-    private static boolean enabled = false;
+    private static final class AudioCamera extends Camera {
+        void updateAudioPose(Vec3 pos, float yRot, float xRot) {
+            this.setPosition(pos.x, pos.y, pos.z);
+            this.setRotation(yRot, xRot);
+        }
+    }
+
+    private static final AudioCamera AUDIO_CAMERA = new AudioCamera();
+
+    private static volatile boolean enabled = false;
     private static boolean initializedOnce = false;
 
     private static double focusX, focusY, focusZ;
@@ -66,6 +81,16 @@ public final class RtsCameraController {
             return;
         }
         if (enabled) {
+            return;
+        }
+        if (ClientVillageData.getTownHall() == null) {
+            // Re-request sync in case player just joined, then show clear hint to craft & place Town Hall first
+            PacketDistributor.sendToServer(RequestSyncPayload.INSTANCE);
+            mc.player.displayClientMessage(
+                    Component.translatable("msg.clashcraft.err.need_th_to_enter").withStyle(ChatFormatting.RED),
+                    true
+            );
+            mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.VILLAGER_NO, 1.0F));
             return;
         }
 
@@ -264,6 +289,14 @@ public final class RtsCameraController {
         if (player == null) {
             return;
         }
+        BuildingInstance th = ClientVillageData.getTownHall();
+        if (th != null) {
+            double cx = VillageTerritory.centerX(th) + 0.5;
+            double cz = VillageTerritory.centerZ(th) + 0.5;
+            double limit = VillageTerritory.BORDER_HALF + 14.0;
+            focusX = Mth.clamp(focusX, cx - limit, cx + limit);
+            focusZ = Mth.clamp(focusZ, cz - limit, cz + limit);
+        }
         int renderDist = mc.options != null ? mc.options.getEffectiveRenderDistance() : 8;
         double maxRadius = Math.max(96.0, renderDist * 14.0);
         double dx = focusX - player.getX();
@@ -274,6 +307,20 @@ public final class RtsCameraController {
             focusX = player.getX() + dx * scale;
             focusZ = player.getZ() + dz * scale;
         }
+    }
+
+    public static Vec3 getFocusPosition() {
+        return new Vec3(focusX, focusY, focusZ);
+    }
+
+    public static Camera getAudioListenerCamera(Camera original) {
+        Minecraft mc = Minecraft.getInstance();
+        float pt = mc.getTimer().getGameTimeDeltaPartialTick(true);
+        double fx = Mth.lerp(pt, prevFocusX, focusX);
+        double fy = Mth.lerp(pt, prevFocusY, focusY) + 6.0;
+        double fz = Mth.lerp(pt, prevFocusZ, focusZ);
+        AUDIO_CAMERA.updateAudioPose(new Vec3(fx, fy, fz), getYaw(pt), getPitch(pt));
+        return AUDIO_CAMERA;
     }
 
     public static float getYaw(float partialTick) {

@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.zottaks.clashcraft.building.BuildingInstance;
 import com.zottaks.clashcraft.building.BuildingType;
+import com.zottaks.clashcraft.village.VillageTerritory;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -15,6 +16,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4fStack;
 
+import java.util.List;
 import java.util.UUID;
 
 public final class RtsWorldRenderer {
@@ -38,7 +40,11 @@ public final class RtsWorldRenderer {
         UUID hoveredId = screen.getHoveredBuildingId();
         BuildingType placingType = screen.getPlacingType();
         BlockPos ghostOrigin = screen.getGhostOrigin();
-        boolean hasGhost = placingType != null && ghostOrigin != null;
+        boolean wallDragging = screen.isWallDragging() && placingType != null && placingType.isWall();
+        List<BlockPos> wallLine = wallDragging ? screen.getWallPreviewPositions() : List.of();
+        List<Boolean> wallLineValid = wallDragging ? screen.getWallPreviewValid() : List.of();
+        boolean hasGhost = !wallDragging && placingType != null && ghostOrigin != null;
+        BuildingInstance townHall = ClientVillageData.getTownHall();
 
         BuildingInstance selectedBuilding = null;
         BuildingInstance hoveredBuilding = null;
@@ -52,7 +58,7 @@ public final class RtsWorldRenderer {
             }
         }
 
-        if (!hasGhost && selectedBuilding == null && hoveredBuilding == null) {
+        if (townHall == null && !hasGhost && !wallDragging && selectedBuilding == null && hoveredBuilding == null) {
             return;
         }
 
@@ -113,8 +119,63 @@ public final class RtsWorldRenderer {
                 );
             }
 
+            if (wallDragging) {
+                int wh = BuildingType.WALL.getStats(1).height();
+                for (int i = 0; i < wallLine.size(); i++) {
+                    BlockPos wp = wallLine.get(i);
+                    boolean ok = i < wallLineValid.size() && wallLineValid.get(i);
+                    float r = ok ? 0.18F : 0.95F;
+                    float g = ok ? 0.92F : 0.22F;
+                    float b = ok ? 0.34F : 0.22F;
+                    drawFilledBox(bufferSource, poseStack,
+                            wp.getX() + 0.02, wp.getY() + 0.02, wp.getZ() + 0.02,
+                            wp.getX() + 0.98, wp.getY() + wh, wp.getZ() + 0.98,
+                            r, g, b, 0.28F);
+                }
+            }
+
             // Pass 2: wireframe outlines and placement footprint grid
             VertexConsumer lineConsumer = bufferSource.getBuffer(RenderType.lines());
+
+            // Clash of Clans village territory border outline
+            if (townHall != null) {
+                double bx0 = VillageTerritory.minBuildX(townHall);
+                double bz0 = VillageTerritory.minBuildZ(townHall);
+                double bx1 = VillageTerritory.maxBuildX(townHall) + 1.0;
+                double bz1 = VillageTerritory.maxBuildZ(townHall) + 1.0;
+                float by = (float) (townHall.getOrigin().getY() + 1.08);
+                boolean outOfBounds = hasGhost && !ClientVillageData.isInsideBorder(ghostOrigin, placingType);
+                if (wallDragging && !outOfBounds) {
+                    for (BlockPos wp : wallLine) {
+                        if (!ClientVillageData.isInsideBorder(wp, BuildingType.WALL)) {
+                            outOfBounds = true;
+                            break;
+                        }
+                    }
+                }
+                if (outOfBounds) {
+                    drawRect(poseStack, lineConsumer, bx0, by, bz0, bx1, bz1, 1.0F, 0.18F, 0.18F, 0.98F);
+                    drawRect(poseStack, lineConsumer, bx0, by + 0.28F, bz0, bx1, bz1, 1.0F, 0.35F, 0.35F, 0.85F);
+                } else if (placingType != null) {
+                    drawRect(poseStack, lineConsumer, bx0, by, bz0, bx1, bz1, 1.0F, 0.94F, 0.58F, 0.78F);
+                    drawRect(poseStack, lineConsumer, bx0 - 0.18, by + 0.12F, bz0 - 0.18, bx1 + 0.18, bz1 + 0.18, 1.0F, 0.98F, 0.82F, 0.40F);
+                } else {
+                    drawRect(poseStack, lineConsumer, bx0, by, bz0, bx1, bz1, 1.0F, 0.96F, 0.82F, 0.36F);
+                }
+            }
+
+            if (wallDragging) {
+                int wh = BuildingType.WALL.getStats(1).height();
+                for (int i = 0; i < wallLine.size(); i++) {
+                    BlockPos wp = wallLine.get(i);
+                    boolean ok = i < wallLineValid.size() && wallLineValid.get(i);
+                    LevelRenderer.renderLineBox(
+                            poseStack, lineConsumer,
+                            new AABB(wp.getX(), wp.getY(), wp.getZ(), wp.getX() + 1.0, wp.getY() + wh, wp.getZ() + 1.0),
+                            ok ? 0.22F : 0.98F, ok ? 0.96F : 0.22F, ok ? 0.38F : 0.22F, 0.95F
+                    );
+                }
+            }
 
             if (selectedBuilding != null) {
                 LevelRenderer.renderLineBox(
