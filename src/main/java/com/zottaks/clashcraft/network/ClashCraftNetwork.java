@@ -9,7 +9,7 @@ public final class ClashCraftNetwork {
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("7");
+        PayloadRegistrar registrar = event.registrar("8");
 
         registrar.playToClient(SyncVillagePayload.TYPE, SyncVillagePayload.STREAM_CODEC, SyncVillagePayload::handle);
         registrar.playToClient(SyncBattlePayload.TYPE, SyncBattlePayload.STREAM_CODEC, SyncBattlePayload::handle);

@@ -59,7 +59,7 @@ public final class ModEntities {
             ENTITIES.register("mortar_shell", () -> EntityType.Builder.<MortarShellEntity>of(MortarShellEntity::new, MobCategory.MISC)
                     .sized(0.55F, 0.55F)
                     .clientTrackingRange(16)
-                    .updateInterval(1)
+                    .updateInterval(Integer.MAX_VALUE)
                     .build("mortar_shell"));
 
     private ModEntities() {

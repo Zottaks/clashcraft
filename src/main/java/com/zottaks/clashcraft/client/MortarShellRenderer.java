@@ -2,7 +2,6 @@ package com.zottaks.clashcraft.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
 import com.zottaks.clashcraft.entity.MortarShellEntity;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -16,16 +15,15 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Renders {@link MortarShellEntity} as a bold, glossy Clash of Clans-style iron cannonball
- * (glowing embers at Lv 3) with a lit tumbling fuse, subtle height-based scale lift so the
- * high arc reads clearly even in the orthographic RTS camera, plus a contracting ground
- * shadow and subtle red impact ring at the target point.
+ * Renders {@link MortarShellEntity} as a clean, heavy Clash of Clans-style cast-iron cannonball
+ * (no fuse) with subtle height-based scale lift so the high arc reads smoothly even in the
+ * orthographic RTS camera, plus a contracting ground shadow and warning ring at the target.
  */
 public class MortarShellRenderer extends EntityRenderer<MortarShellEntity> {
     private static final ResourceLocation WHITE_TEX =
             ResourceLocation.withDefaultNamespace("textures/block/white_concrete.png");
 
-    // Sun direction for crisp Lambert + specular shading on the cannonball
+    // Fixed world-space sun direction for smooth, steady metallic shading
     private static final float LIGHT_X = 0.45F;
     private static final float LIGHT_Y = 0.80F;
     private static final float LIGHT_Z = 0.39F;
@@ -37,7 +35,7 @@ public class MortarShellRenderer extends EntityRenderer<MortarShellEntity> {
 
     @Override
     public boolean shouldRender(MortarShellEntity entity, Frustum camera, double camX, double camY, double camZ) {
-        return true;
+        return entity.isClientReady();
     }
 
     @Override
@@ -48,68 +46,58 @@ public class MortarShellRenderer extends EntityRenderer<MortarShellEntity> {
     @Override
     public void render(MortarShellEntity entity, float entityYaw, float partialTick,
                        PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
-        int flight = entity.getFlightTicks();
-        double t = Mth.clamp((entity.getElapsedTicks() + partialTick) / (double) flight, 0.0, 1.0);
+        if (!entity.isClientReady()) {
+            return;
+        }
+        double t = entity.getSmoothProgress(partialTick);
 
-        double lerpX = Mth.lerp(partialTick, entity.xo, entity.getX());
-        double lerpY = Mth.lerp(partialTick, entity.yo, entity.getY());
-        double lerpZ = Mth.lerp(partialTick, entity.zo, entity.getZ());
+        // Match LevelRenderer.renderEntity's exact xOld/yOld/zOld interpolation offset
+        double rx = Mth.lerp(partialTick, entity.xOld, entity.getX());
+        double ry = Mth.lerp(partialTick, entity.yOld, entity.getY());
+        double rz = Mth.lerp(partialTick, entity.zOld, entity.getZ());
 
         Vec3 arcPos = entity.getArcPosition(t);
         Vec3 target = entity.getTargetPosition();
         int lv = entity.getShellLevel();
 
-        // Subtle orthographic perspective cue: grows slightly larger near the apex, shrinks as it slams down
+        // Subtle orthographic perspective cue: swells slightly near apex, tightens as it slams down
         float apexFactor = (float) Math.sin(t * Math.PI);
-        float radius = 0.44F + 0.24F * apexFactor + (lv - 1) * 0.03F;
-        float spinDeg = (float) (t * 540.0);
+        float radius = 0.46F + 0.24F * apexFactor + (lv - 1) * 0.03F;
 
-        // Pass 1: opaque cannonball + bright lit fuse spark (entityCutoutNoCull)
+        // Pass 1: smooth solid cast-iron cannonball (no fuse, steady lighting so it never flickers)
         poseStack.pushPose();
-        poseStack.translate(arcPos.x - lerpX, arcPos.y - lerpY, arcPos.z - lerpZ);
-        poseStack.mulPose(Axis.XP.rotationDegrees(spinDeg));
-        poseStack.mulPose(Axis.ZP.rotationDegrees(spinDeg * 0.6F));
+        poseStack.translate(arcPos.x - rx, arcPos.y - ry, arcPos.z - rz);
 
         VertexConsumer solid = buffer.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
         if (lv >= 3) {
-            // Heavy volcanic/molten iron shell (dark charcoal with hot orange glow)
-            drawShadedSphere(poseStack, solid, radius, 8, 12,
-                    0.18F, 0.14F, 0.13F, 1.0F, 0.48F, 0.14F, LightTexture.FULL_BRIGHT);
+            // Heavy forged dark-iron shell with subtle warm metallic highlight
+            drawShadedSphere(poseStack, solid, radius, 10, 14,
+                    0.18F, 0.16F, 0.16F, 0.88F, 0.56F, 0.30F, LightTexture.FULL_BRIGHT);
         } else if (lv == 2) {
-            // Dark tempered steel cannonball with bright specular sheen
-            drawShadedSphere(poseStack, solid, radius, 8, 12,
-                    0.20F, 0.22F, 0.26F, 0.85F, 0.88F, 0.96F, packedLight);
+            // Tempered dark steel cannonball
+            drawShadedSphere(poseStack, solid, radius, 10, 14,
+                    0.20F, 0.22F, 0.26F, 0.84F, 0.88F, 0.96F, packedLight);
         } else {
-            // Classic dark cast-iron Clash of Clans cannonball
-            drawShadedSphere(poseStack, solid, radius, 8, 12,
-                    0.14F, 0.14F, 0.16F, 0.72F, 0.72F, 0.78F, packedLight);
+            // Classic dark cast-iron cannonball
+            drawShadedSphere(poseStack, solid, radius, 10, 14,
+                    0.15F, 0.15F, 0.18F, 0.72F, 0.74F, 0.80F, packedLight);
         }
-
-        // Tumbling fiery fuse glow nub at the top of the shell
-        poseStack.pushPose();
-        poseStack.translate(0.0, radius * 0.92, 0.0);
-        float pulse = 0.16F + 0.05F * (float) Math.sin((entity.tickCount + partialTick) * 1.4F);
-        drawShadedSphere(poseStack, solid, pulse, 5, 8,
-                1.0F, 0.58F, 0.10F, 1.0F, 0.96F, 0.55F, LightTexture.FULL_BRIGHT);
-        poseStack.popPose();
         poseStack.popPose();
 
-        // Pass 2: contracting ground shadow & warning impact ring at the target ground point
-        // (acquired after finishing solid quads so shared BufferBuilders never collide)
+        // Pass 2: contracting ground shadow & subtle impact ring at target
         poseStack.pushPose();
-        poseStack.translate(target.x - lerpX, target.y - lerpY + 0.06, target.z - lerpZ);
+        poseStack.translate(target.x - rx, target.y - ry + 0.06, target.z - rz);
         VertexConsumer trans = buffer.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
 
-        float shadowR = Mth.lerp((float) t, 1.05F, 0.42F);
-        float shadowAlpha = Mth.lerp((float) t, 0.18F, 0.58F);
-        drawGroundDisk(poseStack, trans, shadowR, 0.0F, 18, 0.05F, 0.04F, 0.04F, shadowAlpha, LightTexture.FULL_BRIGHT);
+        float shadowR = Mth.lerp((float) t, 1.05F, 0.44F);
+        float shadowAlpha = Mth.lerp((float) t, 0.16F, 0.55F);
+        drawGroundRing(poseStack, trans, 0.0F, shadowR, 0.0F, 20, 0.05F, 0.04F, 0.04F, shadowAlpha, LightTexture.FULL_BRIGHT);
 
-        // Crisp tightening amber/red target ring during the final descent (t > 0.45)
         if (t > 0.45) {
             float rt = (float) ((t - 0.45) / 0.55);
             float outer = Mth.lerp(rt, 2.35F, 0.55F);
-            float inner = Math.max(0.05F, outer - 0.18F);
-            float ringAlpha = 0.25F + 0.55F * rt;
+            float inner = Math.max(0.05F, outer - 0.16F);
+            float ringAlpha = 0.22F + 0.52F * rt;
             if (entity.isEnemyShell()) {
                 drawGroundRing(poseStack, trans, inner, outer, 0.02F, 24, 1.0F, 0.22F, 0.16F, ringAlpha, LightTexture.FULL_BRIGHT);
             } else {
@@ -170,14 +158,6 @@ public class MortarShellRenderer extends EntityRenderer<MortarShellEntity> {
                 .setOverlay(OverlayTexture.NO_OVERLAY)
                 .setLight(light)
                 .setNormal(pose, nx, ny, nz);
-    }
-
-    private static void drawGroundDisk(
-            PoseStack poseStack, VertexConsumer consumer,
-            float radius, float y, int segments,
-            float r, float g, float b, float a, int light
-    ) {
-        drawGroundRing(poseStack, consumer, 0.0F, radius, y, segments, r, g, b, a, light);
     }
 
     private static void drawGroundRing(

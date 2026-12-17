@@ -29,7 +29,7 @@ public class GoblinEntity extends ClashTroopEntity {
                 .add(Attributes.MAX_HEALTH, 16.0)
                 .add(Attributes.MOVEMENT_SPEED, 0.36)
                 .add(Attributes.ATTACK_DAMAGE, 3.0)
-                .add(Attributes.FOLLOW_RANGE, 52.0);
+                .add(Attributes.FOLLOW_RANGE, 64.0);
     }
 
     @Override

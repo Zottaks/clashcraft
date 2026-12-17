@@ -41,7 +41,7 @@ public enum TroopType {
     ),
     GOBLIN(
             "goblin",
-            3, 1, 2,
+            2, 1, 2,
             0.38, 2.0, 13, false, 0.72F,
             0xFF45B63A,
             () -> Items.GOLD_NUGGET,
@@ -54,7 +54,7 @@ public enum TroopType {
     ),
     GIANT(
             "giant",
-            4, 5, 8,
+            3, 5, 8,
             0.23, 2.6, 28, false, 1.45F,
             0xFFD97736,
             () -> Items.SHIELD,
@@ -63,6 +63,32 @@ public enum TroopType {
                     new TroopLevelStats(2, 1, 125.0F, 10.5F, 230L, 750L, 16),
                     new TroopLevelStats(3, 2, 160.0F, 13.5F, 290L, 1500L, 26),
                     new TroopLevelStats(4, 3, 205.0F, 17.0F, 360L, 2600L, 38)
+            )
+    ),
+    WALL_BREAKER(
+            "wall_breaker",
+            3, 2, 5,
+            0.37, 2.1, 16, false, 0.66F,
+            0xFFE2E8F0,
+            () -> Items.TNT,
+            List.of(
+                    new TroopLevelStats(1, 0, 16.0F, 14.0F, 85L, 0L, 0),
+                    new TroopLevelStats(2, 1, 21.0F, 19.0F, 115L, 500L, 14),
+                    new TroopLevelStats(3, 2, 27.0F, 25.0F, 150L, 1050L, 22),
+                    new TroopLevelStats(4, 3, 34.0F, 33.0F, 195L, 1900L, 32)
+            )
+    ),
+    WIZARD(
+            "wizard",
+            4, 4, 7,
+            0.27, 7.2, 28, true, 0.96F,
+            0xFF38BDF8,
+            () -> Items.FIRE_CHARGE,
+            List.of(
+                    new TroopLevelStats(1, 0, 24.0F, 9.5F, 130L, 0L, 0),
+                    new TroopLevelStats(2, 1, 31.0F, 12.5F, 170L, 650L, 16),
+                    new TroopLevelStats(3, 2, 39.0F, 16.5F, 220L, 1300L, 26),
+                    new TroopLevelStats(4, 3, 49.0F, 21.5F, 280L, 2300L, 36)
             )
     );
 
@@ -187,5 +213,15 @@ public enum TroopType {
     public static TroopType byOrdinal(int ordinal) {
         TroopType[] all = values();
         return (ordinal >= 0 && ordinal < all.length) ? all[ordinal] : null;
+    }
+
+    public static int countUnlockedAt(int barracksLevel) {
+        int count = 0;
+        for (TroopType t : values()) {
+            if (barracksLevel >= t.requiredBarracksLevel) {
+                count++;
+            }
+        }
+        return count;
     }
 }

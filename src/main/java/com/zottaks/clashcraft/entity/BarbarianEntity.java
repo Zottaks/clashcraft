@@ -27,7 +27,7 @@ public class BarbarianEntity extends ClashTroopEntity {
                 .add(Attributes.MAX_HEALTH, 28.0)
                 .add(Attributes.MOVEMENT_SPEED, 0.27)
                 .add(Attributes.ATTACK_DAMAGE, 5.0)
-                .add(Attributes.FOLLOW_RANGE, 48.0)
+                .add(Attributes.FOLLOW_RANGE, 64.0)
                 .add(Attributes.ARMOR, 2.0);
     }
 

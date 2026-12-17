@@ -77,6 +77,8 @@ jobs:
           jar tf "$JAR_FILE" | grep -q "^assets/clashcraft/textures/item/town_hall.png$"
           jar tf "$JAR_FILE" | grep -q "^assets/clashcraft/textures/entity/archer.png$"
           jar tf "$JAR_FILE" | grep -q "^assets/clashcraft/textures/entity/villager.png$"
+          jar tf "$JAR_FILE" | grep -q "^assets/clashcraft/textures/entity/wall_breaker.png$"
+          jar tf "$JAR_FILE" | grep -q "^assets/clashcraft/textures/entity/wizard.png$"
           jar tf "$JAR_FILE" | grep -q "^assets/clashcraft/sounds.json$"
           jar tf "$JAR_FILE" | grep -q "^assets/clashcraft/sounds/music/village_theme.ogg$"
           jar tf "$JAR_FILE" | grep -q "^assets/clashcraft/sounds/music/battle_theme.ogg$"
@@ -104,7 +106,7 @@ jobs:
       - name: Upload Mod JAR
         uses: actions/upload-artifact@v4
         with:
-          name: clashcraft-0.7.0-neoforge-1.21.1
+          name: clashcraft-0.8.0-neoforge-1.21.1
           path: build/libs/clashcraft-*.jar
 
       - name: Upload Music Resource Pack Template

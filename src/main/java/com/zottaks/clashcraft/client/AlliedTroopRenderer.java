@@ -15,6 +15,8 @@ public class AlliedTroopRenderer extends HumanoidMobRenderer<AlliedTroopEntity, 
     private static final ResourceLocation TEX_ARCHER = ClashCraftMod.id("textures/entity/archer.png");
     private static final ResourceLocation TEX_GOBLIN = ClashCraftMod.id("textures/entity/goblin.png");
     private static final ResourceLocation TEX_GIANT = ClashCraftMod.id("textures/entity/giant.png");
+    private static final ResourceLocation TEX_WALL_BREAKER = ClashCraftMod.id("textures/entity/wall_breaker.png");
+    private static final ResourceLocation TEX_WIZARD = ClashCraftMod.id("textures/entity/wizard.png");
 
     public AlliedTroopRenderer(EntityRendererProvider.Context context) {
         super(context, new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER)), 0.48F);
@@ -37,6 +39,8 @@ public class AlliedTroopRenderer extends HumanoidMobRenderer<AlliedTroopEntity, 
             case ARCHER -> TEX_ARCHER;
             case GOBLIN -> TEX_GOBLIN;
             case GIANT -> TEX_GIANT;
+            case WALL_BREAKER -> TEX_WALL_BREAKER;
+            case WIZARD -> TEX_WIZARD;
         };
     }
 }

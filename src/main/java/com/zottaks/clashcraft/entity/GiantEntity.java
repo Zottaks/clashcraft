@@ -20,7 +20,7 @@ public class GiantEntity extends ClashTroopEntity {
                 .add(Attributes.MAX_HEALTH, 78.0)
                 .add(Attributes.MOVEMENT_SPEED, 0.21)
                 .add(Attributes.ATTACK_DAMAGE, 8.0)
-                .add(Attributes.FOLLOW_RANGE, 56.0)
+                .add(Attributes.FOLLOW_RANGE, 64.0)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 0.65)
                 .add(Attributes.ARMOR, 4.0);
     }

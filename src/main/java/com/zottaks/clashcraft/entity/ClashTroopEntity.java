@@ -288,7 +288,8 @@ public abstract class ClashTroopEntity extends Monster {
                         bestAny = b;
                     }
                     boolean preferred = switch (prio) {
-                        case RESOURCES -> b.getType().isResourceBuilding();
+                        case RESOURCES -> b.getType().isResourceBuilding()
+                                || b.getType() == com.zottaks.clashcraft.building.BuildingType.TOWN_HALL;
                         case DEFENSES -> b.getType().isDefense();
                         case ANY_BUILDING -> true;
                     };

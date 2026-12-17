@@ -1141,7 +1141,8 @@ public class RtsScreen extends Screen {
         } else if (type.isArmyCamp()) {
             g.drawString(this.font, Component.translatable("gui.clashcraft.camp_bonus", stats.housingCapacity()), sx, sy, 0xFF7E1594, false);
         } else if (type.isBarracks()) {
-            g.drawString(this.font, Component.translatable("gui.clashcraft.barracks_bonus", Math.max(1, b.getLevel())), sx, sy, 0xFF8A5A00, false);
+            g.drawString(this.font, Component.translatable("gui.clashcraft.barracks_bonus",
+                    TroopType.countUnlockedAt(Math.max(1, b.getLevel())), TroopType.values().length), sx, sy, 0xFF8A5A00, false);
         } else if (type.isLaboratory()) {
             g.drawString(this.font, Component.translatable("gui.clashcraft.lab_bonus", Math.max(1, b.getLevel()) + 1), sx, sy, 0xFF0E5A8A, false);
         } else if (type.isDefense()) {
@@ -1596,9 +1597,10 @@ public class RtsScreen extends Screen {
         g.fill(0, 0, this.width, this.height, 0x88000000);
         long nowTick = ClientVillageData.getEstimatedServerTick();
         TroopType[] troops = TroopType.values();
-        int cardGap = 8;
-        int cardW = Math.max(92, Math.min(118, (this.width - 70 - cardGap * (troops.length - 1)) / troops.length));
-        int pw = Math.min(this.width - 24, cardW * troops.length + cardGap * (troops.length - 1) + 28);
+        int cardGap = troops.length > 4 ? 6 : 8;
+        int availW = Math.max(240, this.width - 44);
+        int cardW = Math.max(60, Math.min(112, (availW - 24 - cardGap * (troops.length - 1)) / troops.length));
+        int pw = Math.min(this.width - 16, cardW * troops.length + cardGap * (troops.length - 1) + 24);
         int ph = Math.min(this.height - 28, 294);
         int px = (this.width - pw) / 2;
         int py = (this.height - ph) / 2;
@@ -1700,7 +1702,9 @@ public class RtsScreen extends Screen {
             CocUiStyle.drawRoundedGradient(g, cx + 6, cardY + 6, cardW - 12, stageH,
                     unlocked ? CocUiStyle.CARD_STAGE_TOP : CocUiStyle.CARD_STAGE_LOCKED,
                     unlocked ? CocUiStyle.CARD_STAGE_BOT : 0xFF7B838A, 0xFF4F7594);
-            CocUiStyle.drawScaledItem(g, t.getIcon(), cx + (cardW - 32) / 2, cardY + 6 + (stageH - 32) / 2, 2.0F);
+            float iconScale = cardW < 82 ? 1.5F : 2.0F;
+            int iconPx = Math.round(16 * iconScale);
+            CocUiStyle.drawScaledItem(g, t.getIcon(), cx + (cardW - iconPx) / 2, cardY + 6 + (stageH - iconPx) / 2, iconScale);
 
             // Level badge (top-left) & housing space (top-right)
             String lvTxt = String.valueOf(lv);
@@ -1794,9 +1798,10 @@ public class RtsScreen extends Screen {
         g.fill(0, 0, this.width, this.height, 0x88000000);
         long nowTick = ClientVillageData.getEstimatedServerTick();
         TroopType[] troops = TroopType.values();
-        int cardGap = 8;
-        int cardW = Math.max(96, Math.min(122, (this.width - 70 - cardGap * (troops.length - 1)) / troops.length));
-        int pw = Math.min(this.width - 24, cardW * troops.length + cardGap * (troops.length - 1) + 28);
+        int cardGap = troops.length > 4 ? 6 : 8;
+        int availW = Math.max(240, this.width - 44);
+        int cardW = Math.max(60, Math.min(114, (availW - 24 - cardGap * (troops.length - 1)) / troops.length));
+        int pw = Math.min(this.width - 16, cardW * troops.length + cardGap * (troops.length - 1) + 24);
         int ph = Math.min(this.height - 28, 258);
         int px = (this.width - pw) / 2;
         int py = (this.height - ph) / 2;
@@ -1866,16 +1871,19 @@ public class RtsScreen extends Screen {
             int stageH = Math.max(40, cardH - 96);
             CocUiStyle.drawRoundedGradient(g, cx + 6, cardY + 6, cardW - 12, stageH,
                     0xFFCFFAFE, 0xFF67E8F9, 0xFF0E7490);
-            CocUiStyle.drawScaledItem(g, t.getIcon(), cx + (cardW - 32) / 2, cardY + 6 + (stageH - 32) / 2, 2.0F);
+            float iconScale = cardW < 82 ? 1.5F : 2.0F;
+            int iconPx = Math.round(16 * iconScale);
+            CocUiStyle.drawScaledItem(g, t.getIcon(), cx + (cardW - iconPx) / 2, cardY + 6 + (stageH - iconPx) / 2, iconScale);
 
             int ny = cardY + 6 + stageH + 5;
             String name = t.getDisplayName().getString();
+            if (this.font.width(name) > cardW - 8) name = this.font.plainSubstrByWidth(name, cardW - 14) + "…";
             g.drawString(this.font, name, cx + (cardW - this.font.width(name)) / 2, ny, CocUiStyle.TEXT_DARK, false);
             String lvLine = maxed ? ("Lv." + lv + " MAX") : ("Lv." + lv + " → " + next.level());
             g.drawString(this.font, lvLine, cx + (cardW - this.font.width(lvLine)) / 2, ny + 11, maxed ? 0xFFB45309 : 0xFF0E5A8A, false);
             if (!maxed) {
                 String hpLine = "HP " + Math.round(cur.maxHealth()) + "→" + Math.round(next.maxHealth());
-                String dmgLine = "DMG " + fmtDmg(cur.attackDamage()) + "→" + fmtDmg(next.attackDamage());
+                String dmgLine = (cardW < 78 ? "D " : "DMG ") + fmtDmg(cur.attackDamage()) + "→" + fmtDmg(next.attackDamage());
                 g.drawString(this.font, hpLine, cx + (cardW - this.font.width(hpLine)) / 2, ny + 22, 0xFF166534, false);
                 g.drawString(this.font, dmgLine, cx + (cardW - this.font.width(dmgLine)) / 2, ny + 32, 0xFF991B1B, false);
             }
@@ -3128,12 +3136,13 @@ public class RtsScreen extends Screen {
             uiBounds.add(nextRect);
         }
 
-        // 6. Bottom-center: Troop deployment bar (1–4)
+        // 6. Bottom-center: Troop deployment bar (1–N)
         if (interactive) {
             TroopType[] troops = TroopType.values();
-            int slotW = 58;
+            int gap = troops.length > 4 ? 4 : 6;
+            int maxBarW = Math.max(180, this.width - 210);
+            int slotW = Math.max(40, Math.min(58, (maxBarW - (troops.length - 1) * gap) / troops.length));
             int slotH = 62;
-            int gap = 6;
             int totalW = troops.length * slotW + (troops.length - 1) * gap;
             int startX = (this.width - totalW) / 2;
             int startY = this.height - slotH - 10;

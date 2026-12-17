@@ -30,9 +30,10 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * High-arcing Clash of Clans-style mortar shell fired from a Mortar defense.
- * Follows a smooth parabolic arc that briefly hangs near its apex and plunges
- * straight down onto the ground target, dealing splash damage and knockback.
+ * High-arcing Clash of Clans-style mortar cannonball fired from a Mortar defense.
+ * Immutable trajectory parameters are synced once at spawn; the client integrates
+ * its own monotonic tick clock and ignores server move/teleport packets so the arc
+ * glides smoothly at any framerate with zero jitter or teleporting.
  */
 public class MortarShellEntity extends Entity {
     private static final EntityDataAccessor<Float> DATA_START_X =
@@ -53,16 +54,22 @@ public class MortarShellEntity extends Entity {
             SynchedEntityData.defineId(MortarShellEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_SHELL_LEVEL =
             SynchedEntityData.defineId(MortarShellEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> DATA_ELAPSED =
-            SynchedEntityData.defineId(MortarShellEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DATA_ENEMY_SHELL =
             SynchedEntityData.defineId(MortarShellEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_READY =
+            SynchedEntityData.defineId(MortarShellEntity.class, EntityDataSerializers.BOOLEAN);
 
+    // Server-only state
     private boolean initializedOnServer = false;
+    private int serverElapsed = 0;
     private boolean fromEnemyBattle = false;
     private UUID ownerId = null;
     private float damage = 10.0F;
     private double splashRadius = 3.2;
+
+    // Client-only monotonic flight clock (never overwritten by network packets)
+    private boolean clientStarted = false;
+    private int clientElapsed = 0;
 
     public MortarShellEntity(EntityType<? extends MortarShellEntity> type, Level level) {
         super(type, level);
@@ -96,19 +103,20 @@ public class MortarShellEntity extends Entity {
         shell.entityData.set(DATA_ARC_HEIGHT, arcHeight);
         shell.entityData.set(DATA_FLIGHT_TICKS, flightTicks);
         shell.entityData.set(DATA_SHELL_LEVEL, Mth.clamp(shellLevel, 1, 3));
-        shell.entityData.set(DATA_ELAPSED, 0);
         shell.entityData.set(DATA_ENEMY_SHELL, fromEnemyBattle);
+        shell.entityData.set(DATA_READY, true);
 
         shell.initializedOnServer = true;
+        shell.serverElapsed = 0;
         shell.fromEnemyBattle = fromEnemyBattle;
         shell.ownerId = ownerId;
         shell.damage = damage;
         shell.splashRadius = splashRadius;
 
         shell.setPos(muzzle.x, muzzle.y, muzzle.z);
-        shell.xo = muzzle.x;
-        shell.yo = muzzle.y;
-        shell.zo = muzzle.z;
+        shell.xo = shell.xOld = muzzle.x;
+        shell.yo = shell.yOld = muzzle.y;
+        shell.zo = shell.zOld = muzzle.z;
         level.addFreshEntity(shell);
 
         // Deep muffled Clash of Clans mortar "THOOM!" + upward smoke & flash puff from the cauldron mouth
@@ -119,7 +127,7 @@ public class MortarShellEntity extends Entity {
         VillageFx.spawnParticles(level, ParticleTypes.CAMPFIRE_COSY_SMOKE,
                 muzzle.x, muzzle.y + 0.2, muzzle.z, 6, 0.22, 0.15, 0.22, 0.06);
         VillageFx.spawnParticles(level, ParticleTypes.FLAME,
-                muzzle.x, muzzle.y + 0.15, muzzle.z, 8, 0.2, 0.2, 0.2, 0.07);
+                muzzle.x, muzzle.y + 0.15, muzzle.z, 6, 0.18, 0.18, 0.18, 0.06);
     }
 
     @Override
@@ -133,16 +141,46 @@ public class MortarShellEntity extends Entity {
         builder.define(DATA_ARC_HEIGHT, 10.0F);
         builder.define(DATA_FLIGHT_TICKS, 32);
         builder.define(DATA_SHELL_LEVEL, 1);
-        builder.define(DATA_ELAPSED, 0);
         builder.define(DATA_ENEMY_SHELL, false);
+        builder.define(DATA_READY, false);
+    }
+
+    @Override
+    public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
+        super.onSyncedDataUpdated(key);
+        if (this.level().isClientSide && !clientStarted && this.entityData.get(DATA_READY)) {
+            initClientClock();
+        }
+    }
+
+    private void initClientClock() {
+        clientStarted = true;
+        clientElapsed = 0;
+        Vec3 start = getArcPosition(0.0);
+        this.xo = this.xOld = start.x;
+        this.yo = this.yOld = start.y;
+        this.zo = this.zOld = start.z;
+        this.setPos(start.x, start.y, start.z);
+    }
+
+    public boolean isClientReady() {
+        if (!clientStarted && this.entityData.get(DATA_READY)) {
+            initClientClock();
+        }
+        return clientStarted && clientElapsed <= getFlightTicks() + 2;
+    }
+
+    public double getSmoothProgress(float partialTick) {
+        if (clientElapsed <= 0) {
+            return 0.0;
+        }
+        int flight = getFlightTicks();
+        double age = (clientElapsed - 1.0) + partialTick;
+        return Mth.clamp(age / (double) flight, 0.0, 1.0);
     }
 
     public int getFlightTicks() {
         return Math.max(1, this.entityData.get(DATA_FLIGHT_TICKS));
-    }
-
-    public int getElapsedTicks() {
-        return this.entityData.get(DATA_ELAPSED);
     }
 
     public int getShellLevel() {
@@ -163,7 +201,7 @@ public class MortarShellEntity extends Entity {
 
     /**
      * Evaluates the smooth high-arcing trajectory for normalized progress {@code t} in {@code [0, 1]}.
-     * Uses a slightly skewed apex so the cannonball hangs near the peak and plunges down swiftly.
+     * Uses a slightly skewed apex so the cannonball hangs briefly near the peak and plunges straight down.
      */
     public Vec3 getArcPosition(double t) {
         double ct = Mth.clamp(t, 0.0, 1.0);
@@ -183,45 +221,57 @@ public class MortarShellEntity extends Entity {
     }
 
     @Override
-    public void tick() {
-        this.xo = this.getX();
-        this.yo = this.getY();
-        this.zo = this.getZ();
+    public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps) {
+        // Client position is driven strictly by the deterministic arc clock; ignore network move packets.
+    }
 
+    @Override
+    public void tick() {
+        this.tickCount++;
         int flight = getFlightTicks();
         if (!this.level().isClientSide) {
             if (!initializedOnServer) {
                 this.discard();
                 return;
             }
-            int next = getElapsedTicks() + 1;
-            this.entityData.set(DATA_ELAPSED, next);
-            Vec3 pos = getArcPosition((double) next / (double) flight);
+            serverElapsed++;
+            this.xo = this.xOld = this.getX();
+            this.yo = this.yOld = this.getY();
+            this.zo = this.zOld = this.getZ();
+            Vec3 pos = getArcPosition((double) serverElapsed / (double) flight);
             this.setPos(pos.x, pos.y, pos.z);
 
-            if (next >= flight) {
+            if (serverElapsed >= flight) {
                 detonate((ServerLevel) this.level());
                 this.discard();
             }
         } else {
-            double t = Mth.clamp((double) getElapsedTicks() / (double) flight, 0.0, 1.0);
-            Vec3 pos = getArcPosition(t);
-            this.setPos(pos.x, pos.y, pos.z);
-
-            // Crisp dark smoke trail & glowing fuse sparks along the mortar arc
-            this.level().addAlwaysVisibleParticle(ParticleTypes.SMOKE, true,
-                    pos.x + (random.nextDouble() - 0.5) * 0.16,
-                    pos.y + (random.nextDouble() - 0.5) * 0.16,
-                    pos.z + (random.nextDouble() - 0.5) * 0.16,
-                    0.0, 0.015, 0.0);
-            if (this.tickCount % 3 == 0) {
-                this.level().addAlwaysVisibleParticle(ParticleTypes.LARGE_SMOKE, true,
-                        pos.x, pos.y, pos.z, 0.0, 0.01, 0.0);
+            if (!clientStarted) {
+                if (this.entityData.get(DATA_READY)) {
+                    initClientClock();
+                } else {
+                    return;
+                }
             }
-            if (getShellLevel() >= 2 || this.tickCount % 2 == 0) {
-                this.level().addAlwaysVisibleParticle(
-                        getShellLevel() >= 3 ? ParticleTypes.FLAME : ParticleTypes.SMALL_FLAME,
-                        true, pos.x, pos.y + 0.12, pos.z, 0.0, 0.02, 0.0);
+            Vec3 prev = getArcPosition((double) clientElapsed / (double) flight);
+            clientElapsed++;
+            Vec3 curr = getArcPosition((double) clientElapsed / (double) flight);
+            this.xo = this.xOld = prev.x;
+            this.yo = this.yOld = prev.y;
+            this.zo = this.zOld = prev.z;
+            this.setPos(curr.x, curr.y, curr.z);
+
+            if (clientElapsed <= flight) {
+                // Clean soft cannonball smoke trail (no fuse sparks)
+                this.level().addAlwaysVisibleParticle(ParticleTypes.SMOKE, true,
+                        curr.x + (random.nextDouble() - 0.5) * 0.14,
+                        curr.y + (random.nextDouble() - 0.5) * 0.14,
+                        curr.z + (random.nextDouble() - 0.5) * 0.14,
+                        0.0, 0.012, 0.0);
+                if (clientElapsed % 3 == 0) {
+                    this.level().addAlwaysVisibleParticle(ParticleTypes.LARGE_SMOKE, true,
+                            curr.x, curr.y, curr.z, 0.0, 0.008, 0.0);
+                }
             }
         }
     }
@@ -236,7 +286,7 @@ public class MortarShellEntity extends Entity {
         VillageFx.playSound(level, tx, ty + 0.5, tz,
                 SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 1.0F, 0.68F);
 
-        // CoC-style fiery ground burst + expanding dust ring
+        // CoC-style ground burst + expanding dust ring
         VillageFx.spawnParticles(level, ParticleTypes.EXPLOSION, tx, ty + 0.45, tz, 1, 0.0, 0.0, 0.0, 0.0);
         for (int i = 0; i < 5; i++) {
             double ang = (Math.PI * 2.0 * i) / 5.0;
@@ -244,7 +294,7 @@ public class MortarShellEntity extends Entity {
                     tx + Math.cos(ang) * 1.15, ty + 0.35, tz + Math.sin(ang) * 1.15,
                     1, 0.08, 0.08, 0.08, 0.0);
         }
-        VillageFx.spawnParticles(level, ParticleTypes.FLAME, tx, ty + 0.4, tz, 16, 0.9, 0.35, 0.9, 0.11);
+        VillageFx.spawnParticles(level, ParticleTypes.FLAME, tx, ty + 0.4, tz, 14, 0.85, 0.32, 0.85, 0.10);
         VillageFx.spawnParticles(level, ParticleTypes.CLOUD, tx, ty + 0.25, tz, 18, 1.15, 0.22, 1.15, 0.09);
         VillageFx.spawnParticles(level, ParticleTypes.CAMPFIRE_COSY_SMOKE, tx, ty + 0.4, tz, 6, 0.65, 0.25, 0.65, 0.04);
 
@@ -343,7 +393,6 @@ public class MortarShellEntity extends Entity {
 
     @Override
     protected void readAdditionalSaveData(CompoundTag tag) {
-        // Transient projectile — never linger after reload
         this.initializedOnServer = false;
     }
 
