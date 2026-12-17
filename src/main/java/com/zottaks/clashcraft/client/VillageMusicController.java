@@ -84,10 +84,10 @@ public final class VillageMusicController {
             return Mode.NONE;
         }
         if (RtsCameraController.isEnabled()) {
-            return Mode.VILLAGE;
+            return ClientVillageData.getTownHall() != null ? Mode.VILLAGE : Mode.NONE;
         }
         String dimId = mc.level.dimension().location().toString();
-        if (ClientVillageData.isInsideOwnVillage(dimId, mc.player.getX(), mc.player.getZ())) {
+        if (ClientVillageData.isInsideOwnVillage(dimId, mc.player.getX(), mc.player.getY(), mc.player.getZ())) {
             return Mode.VILLAGE;
         }
         return Mode.NONE;

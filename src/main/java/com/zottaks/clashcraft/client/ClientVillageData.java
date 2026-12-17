@@ -430,10 +430,15 @@ public final class ClientVillageData {
         if (th == null || currentDimensionId == null || !currentDimensionId.equals(homeDimensionId)) {
             return false;
         }
-        double cx = VillageTerritory.centerX(th) + 0.5;
-        double cz = VillageTerritory.centerZ(th) + 0.5;
-        double limit = VillageTerritory.BORDER_HALF + 4.0;
-        return Math.abs(x - cx) <= limit && Math.abs(z - cz) <= limit;
+        return VillageTerritory.isInsideVillageBorder(th, x, z);
+    }
+
+    public static boolean isInsideOwnVillage(String currentDimensionId, double x, double y, double z) {
+        BuildingInstance th = getTownHall();
+        if (th == null || currentDimensionId == null || !currentDimensionId.equals(homeDimensionId)) {
+            return false;
+        }
+        return VillageTerritory.isInsideVillageBorder(th, x, y, z);
     }
 
     public static int getTroopCount(TroopType type) {

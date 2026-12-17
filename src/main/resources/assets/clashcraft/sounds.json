@@ -4,7 +4,7 @@
       {
         "name": "clashcraft:music/village_theme",
         "stream": true,
-        "volume": 0.85
+        "volume": 0.6
       }
     ]
   },
@@ -13,7 +13,7 @@
       {
         "name": "clashcraft:music/battle_theme",
         "stream": true,
-        "volume": 0.9
+        "volume": 0.78
       }
     ]
   }

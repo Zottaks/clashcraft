@@ -2,10 +2,17 @@ package com.zottaks.clashcraft.village;
 
 import com.zottaks.clashcraft.building.BuildingInstance;
 import com.zottaks.clashcraft.building.BuildingType;
+import com.zottaks.clashcraft.entity.AlliedTroopEntity;
+import com.zottaks.clashcraft.entity.ArcherGarrisonEntity;
+import com.zottaks.clashcraft.entity.ClashTroopEntity;
+import com.zottaks.clashcraft.entity.VillageCitizenEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
@@ -14,8 +21,10 @@ import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.Random;
+import java.util.UUID;
 
 /**
  * Defines each village's square Clash of Clans buildable territory and terraforms the surrounding
@@ -24,6 +33,16 @@ import java.util.Random;
 public final class VillageTerritory {
     /** Half-width of the buildable square centered on the Town Hall (57x57 buildable tiles). */
     public static final int BUILD_HALF = 28;
+    /**
+     * Half-width of the visible gray village border (stone border posts at ±29 and RTS outline)
+     * measured from the center {@code (centerX + 0.5, centerZ + 0.5)}.
+     */
+    public static final double VILLAGE_BORDER_HALF = BUILD_HALF + 1.5;
+    /** Vertical span relative to the Town Hall floor where the invisible mob barrier applies. */
+    public static final double BARRIER_MIN_Y_OFFSET = -4.0;
+    public static final double BARRIER_MAX_Y_OFFSET = 64.0;
+    /** Vertical half-span relative to the Town Hall floor where village audio/music applies. */
+    public static final double AUDIO_MAX_Y_OFFSET = 48.0;
     /** Outer half-width including the perimeter border path and decorative pine forest (73x73 total). */
     public static final int BORDER_HALF = 36;
     private static final int FILL_DEPTH = 6;
@@ -68,6 +87,135 @@ public final class VillageTerritory {
                 && origin.getX() + type.getSizeX() - 1 <= maxX
                 && origin.getZ() >= minZ
                 && origin.getZ() + type.getSizeZ() - 1 <= maxZ;
+    }
+
+    public static double borderChebyshevDistance(double centerX, double centerZ, double x, double z) {
+        return Math.max(Math.abs(x - centerX), Math.abs(z - centerZ));
+    }
+
+    public static boolean isInsideVillageBorder(BuildingInstance townHall, double x, double z) {
+        if (townHall == null) {
+            return false;
+        }
+        double cx = centerX(townHall) + 0.5;
+        double cz = centerZ(townHall) + 0.5;
+        return Math.abs(x - cx) <= VILLAGE_BORDER_HALF && Math.abs(z - cz) <= VILLAGE_BORDER_HALF;
+    }
+
+    public static boolean isInsideVillageBorder(BuildingInstance townHall, double x, double y, double z) {
+        return isInsideVillageBorder(townHall, x, z)
+                && Math.abs(y - townHall.getOrigin().getY()) <= AUDIO_MAX_Y_OFFSET;
+    }
+
+    public static boolean isInsideBarrierHeight(BuildingInstance townHall, double y) {
+        if (townHall == null) {
+            return false;
+        }
+        double baseY = townHall.getOrigin().getY();
+        return y >= baseY + BARRIER_MIN_Y_OFFSET && y <= baseY + BARRIER_MAX_Y_OFFSET;
+    }
+
+    /**
+     * Returns whether a mob is permitted inside the village's invisible gray-border wall.
+     * Friendly village entities, mounts actively ridden by a player, and active raid wave troops
+     * targeting this village are allowed; all other mobs are kept outside.
+     */
+    public static boolean isMobAllowedInsideVillage(Mob mob, UUID villageOwnerId, boolean onServer) {
+        if (mob instanceof AlliedTroopEntity
+                || mob instanceof ArcherGarrisonEntity
+                || mob instanceof VillageCitizenEntity) {
+            return true;
+        }
+        if (mob instanceof ClashTroopEntity raidTroop) {
+            if (!onServer) {
+                return true; // raidOwnerId is server-only; let the server enforce raid ownership
+            }
+            return villageOwnerId != null && villageOwnerId.equals(raidTroop.getRaidOwnerId());
+        }
+        return mob.getControllingPassenger() instanceof Player;
+    }
+
+    /**
+     * Enforces an invisible solid wall along the village's gray border for disallowed mobs.
+     * Pushes only along the shallowest penetrating axis and cancels inward velocity so mobs
+     * stop or slide cleanly along the perimeter instead of rubber-banding.
+     */
+    public static void enforceMobBarrierAt(BuildingInstance townHall, UUID villageOwnerId, Mob mob, boolean onServer) {
+        if (townHall == null || mob == null || !mob.isAlive() || mob.isRemoved()) {
+            return;
+        }
+        Mob subject = mob;
+        if (mob.isPassenger()) {
+            Entity root = mob.getRootVehicle();
+            if (root instanceof Player) {
+                return;
+            }
+            if (root instanceof Mob rootMob) {
+                subject = rootMob;
+            } else {
+                return;
+            }
+        }
+        if (isMobAllowedInsideVillage(subject, villageOwnerId, onServer)) {
+            return;
+        }
+        if (!isInsideBarrierHeight(townHall, subject.getY())) {
+            return;
+        }
+
+        double cx = centerX(townHall) + 0.5;
+        double cz = centerZ(townHall) + 0.5;
+        double halfW = subject.getBbWidth() * 0.5;
+        double limit = VILLAGE_BORDER_HALF + halfW;
+        double dx = subject.getX() - cx;
+        double dz = subject.getZ() - cz;
+        double absX = Math.abs(dx);
+        double absZ = Math.abs(dz);
+
+        if (absX < limit && absZ < limit) {
+            double penX = limit - absX;
+            double penZ = limit - absZ;
+            double nx = subject.getX();
+            double nz = subject.getZ();
+            Vec3 vel = subject.getDeltaMovement();
+            double vx = vel.x;
+            double vz = vel.z;
+            double pushLimit = limit + 0.02;
+
+            if (penX <= penZ) {
+                boolean pos = dx >= 0.0;
+                nx = cx + (pos ? pushLimit : -pushLimit);
+                if ((pos && vx < 0.0) || (!pos && vx > 0.0)) {
+                    vx = 0.0;
+                }
+            } else {
+                boolean pos = dz >= 0.0;
+                nz = cz + (pos ? pushLimit : -pushLimit);
+                if ((pos && vz < 0.0) || (!pos && vz > 0.0)) {
+                    vz = 0.0;
+                }
+            }
+
+            double ny = subject.getY();
+            if (penX > 1.5 && penZ > 1.5) {
+                ny = Math.max(ny, townHall.getOrigin().getY() + 1.0);
+            }
+            subject.setPos(nx, ny, nz);
+            subject.setDeltaMovement(vx, vel.y, vz);
+            if (onServer) {
+                subject.hasImpulse = true;
+                subject.hurtMarked = true;
+                BlockPos navTarget = subject.getNavigation().getTargetPos();
+                if (navTarget != null && isInsideVillageBorder(townHall, navTarget.getX() + 0.5, navTarget.getZ() + 0.5)) {
+                    subject.getNavigation().stop();
+                }
+            }
+        } else if (onServer && absX <= limit + 1.5 && absZ <= limit + 1.5) {
+            BlockPos navTarget = subject.getNavigation().getTargetPos();
+            if (navTarget != null && isInsideVillageBorder(townHall, navTarget.getX() + 0.5, navTarget.getZ() + 0.5)) {
+                subject.getNavigation().stop();
+            }
+        }
     }
 
     /**

@@ -13,18 +13,15 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 
-import java.util.HashSet;
-import java.util.Set;
-import java.util.UUID;
-
 /**
- * Broadcasts village and battle sounds/particles so players viewing their village (or an enemy base)
- * from the orthographic RTS camera hear and see everything across the entire base out to its borders,
- * anchored on the Town Hall rather than where the player's body happens to be standing.
+ * Broadcasts village and battle sounds/particles so sounds stay strictly contained inside each
+ * village's gray border (or an active battle arena perimeter) and never leak to players outside.
+ * The village owner also receives packet delivery within {@code MAX_RTS_FX_RANGE} in case they are
+ * viewing their village via the F8 RTS camera; when on foot outside the border, the client drops it.
  */
 public final class VillageFx {
     private static final double MAX_RTS_FX_RANGE_SQR = 240.0 * 240.0;
-    private static final double VILLAGE_AUDIO_RADIUS_SQR = 92.0 * 92.0;
+    public static final double BATTLE_AUDIO_HALF = BattleSession.DEPLOY_HALF_EXTENT + 3.0;
     private static final ThreadLocal<Boolean> SUPPRESS_EVENT_FORWARD = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
     private VillageFx() {
@@ -34,11 +31,67 @@ public final class VillageFx {
         return SUPPRESS_EVENT_FORWARD.get();
     }
 
+    private static PlayerVillage findContainingVillage(ServerLevel level, double x, double y, double z) {
+        if (level.dimension().equals(BattleDimensions.BATTLEFIELD)) {
+            return null;
+        }
+        VillageSavedData data = VillageSavedData.get(level);
+        for (PlayerVillage village : data.getAllVillages()) {
+            BuildingInstance th = village.getTownHall();
+            if (th != null && VillageTerritory.isInsideVillageBorder(th, x, y, z)) {
+                return village;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isInsideBattleAudio(BattleSession session, double x, double z) {
+        return VillageTerritory.borderChebyshevDistance(session.arenaCenterX + 0.5, session.arenaCenterZ + 0.5, x, z)
+                <= BATTLE_AUDIO_HALF;
+    }
+
     public static void playSound(ServerLevel level, double x, double y, double z,
                                  SoundEvent sound, SoundSource source, float volume, float pitch) {
         if (sound == null) {
             return;
         }
+        Holder<SoundEvent> holder = BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound);
+        long seed = level.random.nextLong();
+
+        // 1. Sounds inside a player's village gray border: deliver only inside the border (plus owner for F8 RTS)
+        PlayerVillage containing = findContainingVillage(level, x, y, z);
+        if (containing != null) {
+            BuildingInstance th = containing.getTownHall();
+            if (th != null) {
+                for (ServerPlayer player : level.players()) {
+                    boolean isOwnerInRtsRange = containing.getOwnerId().equals(player.getUUID())
+                            && player.distanceToSqr(x, y, z) <= MAX_RTS_FX_RANGE_SQR;
+                    boolean insideBorder = VillageTerritory.isInsideVillageBorder(th, player.getX(), player.getY(), player.getZ());
+                    if (insideBorder || isOwnerInRtsRange) {
+                        player.connection.send(new ClientboundSoundPacket(holder, source, x, y, z, volume, pitch, seed));
+                    }
+                }
+            }
+            return;
+        }
+
+        // 2. Sounds inside an active battle arena: deliver only to that attacker
+        boolean matchedBattle = false;
+        for (BattleSession session : BattleService.getSessionsInLevel(level.dimension())) {
+            if (!isInsideBattleAudio(session, x, z)) {
+                continue;
+            }
+            matchedBattle = true;
+            ServerPlayer player = level.getServer().getPlayerList().getPlayer(session.playerId);
+            if (player != null && player.serverLevel() == level) {
+                player.connection.send(new ClientboundSoundPacket(holder, source, x, y, z, volume, pitch, seed));
+            }
+        }
+        if (matchedBattle || level.dimension().equals(BattleDimensions.BATTLEFIELD)) {
+            return;
+        }
+
+        // 3. Outside any village or battle arena: normal vanilla local sound
         boolean prev = SUPPRESS_EVENT_FORWARD.get();
         SUPPRESS_EVENT_FORWARD.set(Boolean.TRUE);
         try {
@@ -46,94 +99,37 @@ public final class VillageFx {
         } finally {
             SUPPRESS_EVENT_FORWARD.set(prev);
         }
-        forwardSoundToDistantPlayers(level, x, y, z, BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound), source, volume, pitch);
     }
 
-    public static void forwardSoundToDistantPlayers(ServerLevel level, double x, double y, double z,
-                                                    SoundEvent sound, SoundSource source, float volume, float pitch) {
-        if (sound == null) return;
-        forwardSoundToDistantPlayers(level, x, y, z, BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound), source, volume, pitch);
-    }
-
-    public static void forwardSoundToDistantPlayers(ServerLevel level, double x, double y, double z,
-                                                    Holder<SoundEvent> holder, SoundSource source, float volume, float pitch) {
-        if (holder == null || !holder.isBound()) {
+    /**
+     * Forwards vanilla world sounds (citizens, mobs, explosions, footsteps) strictly inside a village's
+     * gray border or battle arena to its owner when their physical body is outside vanilla's 16-block range.
+     */
+    public static void forwardAmbientBaseSound(ServerLevel level, double x, double y, double z,
+                                               Holder<SoundEvent> holder, SoundSource source, float volume, float pitch) {
+        if (holder == null || !holder.isBound() || isForwardingSuppressed()) return;
+        if (source == SoundSource.MUSIC || source == SoundSource.MASTER
+                || source == SoundSource.VOICE || source == SoundSource.WEATHER) {
             return;
         }
         double vanillaRange = holder.value().getRange(volume);
         double vanillaRangeSqr = vanillaRange * vanillaRange;
         long seed = level.random.nextLong();
-        Set<UUID> sent = new HashSet<>();
 
-        // 1. Forward to players whose Town Hall (or active enemy battle base) covers this sound
-        if (!level.dimension().equals(BattleDimensions.BATTLEFIELD)) {
-            VillageSavedData data = VillageSavedData.get(level);
-            for (ServerPlayer player : level.players()) {
-                double playerD2 = player.distanceToSqr(x, y, z);
-                if (playerD2 <= vanillaRangeSqr) continue; // already received via vanilla broadcast
-                boolean inRange = playerD2 <= MAX_RTS_FX_RANGE_SQR;
-                if (!inRange) {
-                    PlayerVillage v = data.getIfPresent(player.getUUID());
-                    BuildingInstance th = v != null ? v.getTownHall() : null;
-                    if (th != null) {
-                        double dx = x - (VillageTerritory.centerX(th) + 0.5);
-                        double dz = z - (VillageTerritory.centerZ(th) + 0.5);
-                        if (dx * dx + dz * dz <= VILLAGE_AUDIO_RADIUS_SQR) {
-                            inRange = true;
-                        }
-                    }
-                }
-                if (inRange) {
-                    player.connection.send(new ClientboundSoundPacket(holder, source, x, y, z, volume, pitch, seed));
-                    sent.add(player.getUUID());
+        PlayerVillage containing = findContainingVillage(level, x, y, z);
+        if (containing != null) {
+            ServerPlayer owner = level.getServer().getPlayerList().getPlayer(containing.getOwnerId());
+            if (owner != null && owner.serverLevel() == level) {
+                double d2 = owner.distanceToSqr(x, y, z);
+                if (d2 > vanillaRangeSqr && d2 <= MAX_RTS_FX_RANGE_SQR) {
+                    owner.connection.send(new ClientboundSoundPacket(holder, source, x, y, z, volume, pitch, seed));
                 }
             }
-        }
-
-        // 2. Forward to any active battle attacker whose arena contains this sound
-        for (BattleSession session : BattleService.getSessionsInLevel(level.dimension())) {
-            if (sent.contains(session.playerId)) continue;
-            double dx = x - (session.arenaCenterX + 0.5);
-            double dz = z - (session.arenaCenterZ + 0.5);
-            if (dx * dx + dz * dz > VILLAGE_AUDIO_RADIUS_SQR) continue;
-            ServerPlayer player = level.getServer().getPlayerList().getPlayer(session.playerId);
-            if (player != null && player.serverLevel() == level && player.distanceToSqr(x, y, z) > vanillaRangeSqr) {
-                player.connection.send(new ClientboundSoundPacket(holder, source, x, y, z, volume, pitch, seed));
-            }
-        }
-    }
-
-    /**
-     * Forwards vanilla world sounds (campfires, mobs, footsteps, explosions) originating near a village
-     * or battle arena to its owner when their physical body is outside vanilla's 16-block range.
-     */
-    public static void forwardAmbientBaseSound(ServerLevel level, double x, double y, double z,
-                                               Holder<SoundEvent> holder, SoundSource source, float volume, float pitch) {
-        if (holder == null || !holder.isBound() || isForwardingSuppressed()) return;
-        if (source == SoundSource.MUSIC || source == SoundSource.MASTER || source == SoundSource.VOICE) return;
-        double vanillaRange = holder.value().getRange(volume);
-        double vanillaRangeSqr = vanillaRange * vanillaRange;
-        long seed = level.random.nextLong();
-
-        if (!level.dimension().equals(BattleDimensions.BATTLEFIELD)) {
-            VillageSavedData data = VillageSavedData.get(level);
-            for (ServerPlayer player : level.players()) {
-                if (player.distanceToSqr(x, y, z) <= vanillaRangeSqr) continue;
-                PlayerVillage v = data.getIfPresent(player.getUUID());
-                BuildingInstance th = v != null ? v.getTownHall() : null;
-                if (th == null) continue;
-                double dx = x - (VillageTerritory.centerX(th) + 0.5);
-                double dz = z - (VillageTerritory.centerZ(th) + 0.5);
-                if (dx * dx + dz * dz <= VILLAGE_AUDIO_RADIUS_SQR) {
-                    player.connection.send(new ClientboundSoundPacket(holder, source, x, y, z, volume, pitch, seed));
-                }
-            }
+            return;
         }
 
         for (BattleSession session : BattleService.getSessionsInLevel(level.dimension())) {
-            double dx = x - (session.arenaCenterX + 0.5);
-            double dz = z - (session.arenaCenterZ + 0.5);
-            if (dx * dx + dz * dz > VILLAGE_AUDIO_RADIUS_SQR) continue;
+            if (!isInsideBattleAudio(session, x, z)) continue;
             ServerPlayer player = level.getServer().getPlayerList().getPlayer(session.playerId);
             if (player != null && player.serverLevel() == level && player.distanceToSqr(x, y, z) > vanillaRangeSqr) {
                 player.connection.send(new ClientboundSoundPacket(holder, source, x, y, z, volume, pitch, seed));

@@ -1,6 +1,8 @@
 package com.zottaks.clashcraft.client;
 
 import com.zottaks.clashcraft.ClashCraftMod;
+import com.zottaks.clashcraft.building.BuildingInstance;
+import com.zottaks.clashcraft.village.VillageFx;
 import com.zottaks.clashcraft.village.VillageTerritory;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -9,6 +11,8 @@ import net.minecraft.client.resources.sounds.TickableSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
@@ -24,9 +28,10 @@ import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import java.util.Set;
 
 public final class RtsClientEvents {
-    private static final double TH_AUDIO_MAX_DIST = 96.0;
-    private static final double TH_AUDIO_FULL_DIST = VillageTerritory.BUILD_HALF + 4.0;
-    private static final double TH_AUDIO_BORDER_DIST = VillageTerritory.BORDER_HALF + 16.0;
+    private static final float VILLAGE_RTS_VOLUME = 0.56F;
+    private static final float VILLAGE_RTS_EDGE_VOLUME = 0.36F;
+    private static final float VILLAGE_FOOT_VOLUME = 0.58F;
+    private static final float BATTLE_RTS_VOLUME = 0.78F;
 
     private static final Set<ResourceLocation> HIDDEN_HUD_LAYERS = Set.of(
             VanillaGuiLayers.CROSSHAIR,
@@ -111,6 +116,23 @@ public final class RtsClientEvents {
             mc.player.displayClientMessage(pending, true);
         }
 
+        // Mirror the invisible village mob barrier on the client so mobs never visibly poke past the gray border
+        if (!ClientBattleData.isActive()) {
+            BuildingInstance th = ClientVillageData.getTownHall();
+            String dimId = mc.level.dimension().location().toString();
+            if (th != null && dimId.equals(ClientVillageData.getHomeDimensionId())) {
+                double cx = VillageTerritory.centerX(th) + 0.5;
+                double cz = VillageTerritory.centerZ(th) + 0.5;
+                double cy = th.getOrigin().getY();
+                double pad = VillageTerritory.VILLAGE_BORDER_HALF + 2.0;
+                AABB box = new AABB(cx - pad, cy + VillageTerritory.BARRIER_MIN_Y_OFFSET, cz - pad,
+                        cx + pad, cy + VillageTerritory.BARRIER_MAX_Y_OFFSET, cz + pad);
+                for (Mob mob : mc.level.getEntitiesOfClass(Mob.class, box)) {
+                    VillageTerritory.enforceMobBarrierAt(th, mc.player.getUUID(), mob, false);
+                }
+            }
+        }
+
         VillageMusicController.tick(mc);
     }
 
@@ -171,10 +193,6 @@ public final class RtsClientEvents {
             return;
         }
 
-        // In F8 RTS mode (or during a battle), sample positional world sounds relative to the active Town Hall
-        if (!RtsCameraController.isEnabled()) {
-            return;
-        }
         if (original.isRelative() || original.getAttenuation() != SoundInstance.Attenuation.LINEAR) {
             return;
         }
@@ -182,39 +200,70 @@ public final class RtsClientEvents {
             return;
         }
         SoundSource src = original.getSource();
-        if (src == SoundSource.MASTER || src == SoundSource.VOICE || src == SoundSource.MUSIC) {
+        if (src == SoundSource.MASTER || src == SoundSource.VOICE || src == SoundSource.MUSIC || src == SoundSource.WEATHER) {
             return;
         }
 
-        Vec3 anchor = RtsCameraController.getActiveTownHallAnchor();
-        if (anchor == null) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) {
             return;
         }
-        double dx = original.getX() - anchor.x;
-        double dy = (original.getY() - anchor.y) * 0.5;
-        double dz = original.getZ() - anchor.z;
-        double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        double sx = original.getX();
+        double sy = original.getY();
+        double sz = original.getZ();
 
-        if (dist > TH_AUDIO_MAX_DIST) {
-            event.setSound(null);
+        // In F8 RTS mode: keep sounds strictly inside the active gray village border (or battle arena)
+        if (RtsCameraController.isEnabled()) {
+            if (ClientBattleData.isActive()) {
+                Vec3 anchor = RtsCameraController.getActiveTownHallAnchor();
+                if (anchor == null) {
+                    return;
+                }
+                double cheb = VillageTerritory.borderChebyshevDistance(anchor.x, anchor.z, sx, sz);
+                if (cheb > VillageFx.BATTLE_AUDIO_HALF) {
+                    event.setSound(null);
+                    return;
+                }
+                event.setSound(new ScaledSoundInstance(original, BATTLE_RTS_VOLUME, false));
+                return;
+            }
+
+            BuildingInstance th = ClientVillageData.getTownHall();
+            String dimId = mc.level.dimension().location().toString();
+            if (th != null && dimId.equals(ClientVillageData.getHomeDimensionId())) {
+                if (!VillageTerritory.isInsideVillageBorder(th, sx, sy, sz)) {
+                    event.setSound(null);
+                    return;
+                }
+                double cx = VillageTerritory.centerX(th) + 0.5;
+                double cz = VillageTerritory.centerZ(th) + 0.5;
+                double cheb = VillageTerritory.borderChebyshevDistance(cx, cz, sx, sz);
+                double fadeStart = VillageTerritory.BUILD_HALF - 2.0;
+                float scale;
+                if (cheb <= fadeStart) {
+                    scale = VILLAGE_RTS_VOLUME;
+                } else {
+                    double t = Math.min(1.0, (cheb - fadeStart) / (VillageTerritory.VILLAGE_BORDER_HALF - fadeStart));
+                    scale = (float) (VILLAGE_RTS_VOLUME - t * (VILLAGE_RTS_VOLUME - VILLAGE_RTS_EDGE_VOLUME));
+                }
+                event.setSound(new ScaledSoundInstance(original, scale, false));
+            }
             return;
         }
 
-        float scale;
-        if (dist <= TH_AUDIO_FULL_DIST) {
-            scale = 1.0F;
-        } else if (dist <= TH_AUDIO_BORDER_DIST) {
-            double t = (dist - TH_AUDIO_FULL_DIST) / (TH_AUDIO_BORDER_DIST - TH_AUDIO_FULL_DIST);
-            scale = (float) (1.0 - t * 0.62);
-        } else {
-            double t = (dist - TH_AUDIO_BORDER_DIST) / (TH_AUDIO_MAX_DIST - TH_AUDIO_BORDER_DIST);
-            scale = (float) (0.38 * (1.0 - t));
+        // On foot: village sounds are slightly quieter inside the gray border and completely silent outside it
+        BuildingInstance th = ClientVillageData.getTownHall();
+        String dimId = mc.level.dimension().location().toString();
+        if (th != null && dimId.equals(ClientVillageData.getHomeDimensionId())) {
+            boolean soundInVillage = VillageTerritory.isInsideVillageBorder(th, sx, sy, sz);
+            boolean playerInVillage = VillageTerritory.isInsideVillageBorder(
+                    th, mc.player.getX(), mc.player.getY(), mc.player.getZ());
+            if (soundInVillage && !playerInVillage) {
+                event.setSound(null);
+            } else if (soundInVillage) {
+                event.setSound(new ScaledSoundInstance(original, VILLAGE_FOOT_VOLUME, true));
+            }
         }
-        if (scale < 0.03F) {
-            event.setSound(null);
-            return;
-        }
-        event.setSound(new ScaledSoundInstance(original, scale));
     }
 
     @SubscribeEvent
@@ -222,7 +271,7 @@ public final class RtsClientEvents {
         if (RtsCameraController.isEnabled()
                 && event.getSound() != null
                 && event.getSound().getAttenuation() == SoundInstance.Attenuation.LINEAR) {
-            event.getChannel().linearAttenuation(128.0F);
+            event.getChannel().linearAttenuation(32.0F);
         }
     }
 }

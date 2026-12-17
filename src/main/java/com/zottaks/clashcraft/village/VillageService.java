@@ -20,7 +20,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.ArrayList;
@@ -142,6 +144,7 @@ public final class VillageService {
                 checkAchievements(data, village, ownerInLevel ? owner : null);
                 dirty = true;
             }
+            enforceVillageMobBarrier(level, village);
             if (ArmyService.tickArmy(level, data, village, ownerInLevel ? owner : null, gameTime)) {
                 data.setDirty();
                 dirty = true;
@@ -155,6 +158,22 @@ public final class VillageService {
             if (ownerInLevel && (dirty || (productionTick && (hasActiveWorkOrCollectors || hasActiveArmyTask)))) {
                 syncPlayer(owner);
             }
+        }
+    }
+
+    private static void enforceVillageMobBarrier(ServerLevel level, PlayerVillage village) {
+        BuildingInstance th = village.getTownHall();
+        if (th == null || !level.isLoaded(th.getOrigin())) {
+            return;
+        }
+        double cx = VillageTerritory.centerX(th) + 0.5;
+        double cz = VillageTerritory.centerZ(th) + 0.5;
+        double cy = th.getOrigin().getY();
+        double pad = VillageTerritory.VILLAGE_BORDER_HALF + 3.0;
+        AABB box = new AABB(cx - pad, cy + VillageTerritory.BARRIER_MIN_Y_OFFSET, cz - pad,
+                cx + pad, cy + VillageTerritory.BARRIER_MAX_Y_OFFSET, cz + pad);
+        for (Mob mob : level.getEntitiesOfClass(Mob.class, box)) {
+            VillageTerritory.enforceMobBarrierAt(th, village.getOwnerId(), mob, true);
         }
     }
 
@@ -791,7 +810,7 @@ public final class VillageService {
         data.setDirty();
 
         level.playSound(null, player.getX(), player.getY(), player.getZ(),
-                SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.0F, 1.3F);
+                SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.65F, 1.3F);
         sendFeedback(player, "msg.clashcraft.achievement_claimed", false,
                 "key:achievement.clashcraft." + achievement.getId() + ".title",
                 String.valueOf(achievement.getEmeraldReward()));

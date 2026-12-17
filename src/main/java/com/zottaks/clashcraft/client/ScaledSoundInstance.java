@@ -9,18 +9,25 @@ import net.minecraft.sounds.SoundSource;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Wraps a positional {@link SoundInstance} during RTS mode so that volume is computed smoothly
- * relative to the active Town Hall (never dropped by vanilla SoundEngine's 16-block cutoff around
- * the player's body or pulled-back orthographic camera).
- * Importantly, {@code delegate.getVolume()} is never read until after {@link #resolve(SoundManager)}.
+ * Wraps a {@link SoundInstance} to scale its volume safely (never reading {@code delegate.getVolume()}
+ * until after {@link #resolve(SoundManager)}).
+ * When {@code positional} is {@code false} (RTS mode), plays with {@link Attenuation#NONE} so sounds
+ * inside the village/battle border aren't clipped by vanilla's 16-block cutoff around the player's body.
+ * When {@code positional} is {@code true} (on foot inside the village), preserves 3D attenuation and position.
  */
 public final class ScaledSoundInstance implements SoundInstance {
     private final SoundInstance delegate;
     private final float volumeScale;
+    private final boolean positional;
 
     public ScaledSoundInstance(SoundInstance delegate, float volumeScale) {
+        this(delegate, volumeScale, false);
+    }
+
+    public ScaledSoundInstance(SoundInstance delegate, float volumeScale, boolean positional) {
         this.delegate = delegate;
         this.volumeScale = volumeScale;
+        this.positional = positional;
     }
 
     @Override
@@ -51,7 +58,7 @@ public final class ScaledSoundInstance implements SoundInstance {
 
     @Override
     public boolean isRelative() {
-        return true;
+        return positional ? delegate.isRelative() : true;
     }
 
     @Override
@@ -61,7 +68,7 @@ public final class ScaledSoundInstance implements SoundInstance {
 
     @Override
     public float getVolume() {
-        return Math.max(0.01F, delegate.getVolume() * volumeScale);
+        return Math.max(0.005F, delegate.getVolume() * volumeScale);
     }
 
     @Override
@@ -71,22 +78,22 @@ public final class ScaledSoundInstance implements SoundInstance {
 
     @Override
     public double getX() {
-        return 0.0;
+        return positional ? delegate.getX() : 0.0;
     }
 
     @Override
     public double getY() {
-        return 0.0;
+        return positional ? delegate.getY() : 0.0;
     }
 
     @Override
     public double getZ() {
-        return 0.0;
+        return positional ? delegate.getZ() : 0.0;
     }
 
     @Override
     public Attenuation getAttenuation() {
-        return Attenuation.NONE;
+        return positional ? delegate.getAttenuation() : Attenuation.NONE;
     }
 
     @Override

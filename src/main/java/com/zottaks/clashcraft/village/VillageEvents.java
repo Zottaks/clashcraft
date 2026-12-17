@@ -2,15 +2,20 @@ package com.zottaks.clashcraft.village;
 
 import com.zottaks.clashcraft.battle.BattleDimensions;
 import com.zottaks.clashcraft.battle.BattleService;
+import com.zottaks.clashcraft.building.BuildingInstance;
 import com.zottaks.clashcraft.config.ClashCraftConfig;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.PlayLevelSoundEvent;
+import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.MobSpawnEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
@@ -96,6 +101,61 @@ public final class VillageEvents {
     public static void onLivingDamage(LivingIncomingDamageEvent event) {
         if (event.getEntity() instanceof ServerPlayer player && BattleService.isInBattle(player.getUUID())) {
             event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onMobSpawnPositionCheck(MobSpawnEvent.PositionCheck event) {
+        if (!(event.getLevel() instanceof ServerLevel sl) || sl.dimension().equals(BattleDimensions.BATTLEFIELD)) {
+            return;
+        }
+        MobSpawnType spawnType = event.getSpawnType();
+        if (spawnType != MobSpawnType.NATURAL
+                && spawnType != MobSpawnType.PATROL
+                && spawnType != MobSpawnType.REINFORCEMENT
+                && spawnType != MobSpawnType.JOCKEY
+                && spawnType != MobSpawnType.EVENT
+                && spawnType != MobSpawnType.STRUCTURE) {
+            return;
+        }
+        Mob mob = event.getEntity();
+        double x = event.getX();
+        double y = event.getY();
+        double z = event.getZ();
+        VillageSavedData data = VillageSavedData.get(sl);
+        for (PlayerVillage village : data.getAllVillages()) {
+            BuildingInstance th = village.getTownHall();
+            if (th != null
+                    && VillageTerritory.isInsideVillageBorder(th, x, z)
+                    && VillageTerritory.isInsideBarrierHeight(th, y)
+                    && !VillageTerritory.isMobAllowedInsideVillage(mob, village.getOwnerId(), true)) {
+                event.setResult(MobSpawnEvent.PositionCheck.Result.FAIL);
+                return;
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onEnderTeleport(EntityTeleportEvent.EnderEntity event) {
+        if (!(event.getEntity().level() instanceof ServerLevel sl) || sl.dimension().equals(BattleDimensions.BATTLEFIELD)) {
+            return;
+        }
+        if (!(event.getEntity() instanceof Mob mob)) {
+            return;
+        }
+        double tx = event.getTargetX();
+        double ty = event.getTargetY();
+        double tz = event.getTargetZ();
+        VillageSavedData data = VillageSavedData.get(sl);
+        for (PlayerVillage village : data.getAllVillages()) {
+            BuildingInstance th = village.getTownHall();
+            if (th != null
+                    && VillageTerritory.isInsideVillageBorder(th, tx, tz)
+                    && VillageTerritory.isInsideBarrierHeight(th, ty)
+                    && !VillageTerritory.isMobAllowedInsideVillage(mob, village.getOwnerId(), true)) {
+                event.setCanceled(true);
+                return;
+            }
         }
     }
 
