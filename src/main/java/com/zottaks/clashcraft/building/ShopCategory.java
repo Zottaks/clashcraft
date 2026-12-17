@@ -6,7 +6,8 @@ public enum ShopCategory {
     ALL("all"),
     RESOURCES("resources"),
     ARMY("army"),
-    DEFENSE("defense");
+    DEFENSE("defense"),
+    SKINS("skins");
 
     private final String id;
 

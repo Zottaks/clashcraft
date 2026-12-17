@@ -208,7 +208,7 @@ public final class BuildingBuilder {
             for (int dz = 0; dz < type.getSizeZ(); dz++) {
                 BlockPos floor = origin.offset(dx, 0, dz);
                 level.removeBlockEntity(floor);
-                level.setBlock(floor, VillageTerritory.getLawnBlock(floor.getX(), floor.getZ()), SILENT_SET_FLAGS);
+                level.setBlock(floor, VillageTerritory.getLawnBlock(level, floor.getX(), floor.getZ()), SILENT_SET_FLAGS);
             }
         }
         if (type.isWall()) {

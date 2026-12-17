@@ -6,6 +6,7 @@ import com.zottaks.clashcraft.building.BuildingType;
 import com.zottaks.clashcraft.building.ShopCategory;
 import com.zottaks.clashcraft.config.ClashCraftConfig;
 import com.zottaks.clashcraft.network.SyncVillagePayload;
+import com.zottaks.clashcraft.village.BaseSkin;
 import com.zottaks.clashcraft.village.VillageAchievement;
 import com.zottaks.clashcraft.village.VillageTerritory;
 import net.minecraft.core.BlockPos;
@@ -44,6 +45,8 @@ public final class ClientVillageData {
     private static Set<String> claimedAchievements = new HashSet<>();
     private static boolean synced = false;
     private static List<BuildingInstance> buildings = new ArrayList<>();
+    private static String baseSkinId = BaseSkin.CLASSIC.getId();
+    private static Set<String> unlockedBaseSkinIds = new HashSet<>(Set.of(BaseSkin.CLASSIC.getId()));
 
     private static int[] armyCounts = new int[TroopType.values().length];
     private static int[] troopLevels = new int[TroopType.values().length];
@@ -86,6 +89,10 @@ public final class ClientVillageData {
         totalBattleStars = payload.totalBattleStars();
         claimedAchievements = new HashSet<>(payload.claimedAchievements());
         buildings = new ArrayList<>(payload.buildings());
+        baseSkinId = BaseSkin.byId(payload.baseSkinId()).getId();
+        unlockedBaseSkinIds = new HashSet<>(payload.unlockedBaseSkinIds());
+        unlockedBaseSkinIds.add(BaseSkin.CLASSIC.getId());
+        if (!unlockedBaseSkinIds.contains(baseSkinId)) baseSkinId = BaseSkin.CLASSIC.getId();
         int n = TroopType.values().length;
         armyCounts = new int[n];
         troopLevels = new int[n];
@@ -123,6 +130,9 @@ public final class ClientVillageData {
         claimedAchievements.clear();
         synced = false;
         buildings.clear();
+        baseSkinId = BaseSkin.CLASSIC.getId();
+        unlockedBaseSkinIds.clear();
+        unlockedBaseSkinIds.add(BaseSkin.CLASSIC.getId());
         Arrays.fill(armyCounts, 0);
         Arrays.fill(troopLevels, 1);
         trainingQueue.clear();
@@ -270,6 +280,14 @@ public final class ClientVillageData {
             }
         }
         return null;
+    }
+
+    public static BaseSkin getBaseSkin() {
+        return BaseSkin.byId(baseSkinId);
+    }
+
+    public static boolean hasBaseSkin(String id) {
+        return unlockedBaseSkinIds.contains(BaseSkin.byId(id).getId());
     }
 
     public static int getTownHallLevel() {

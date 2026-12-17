@@ -23,11 +23,13 @@ import com.zottaks.clashcraft.network.FindBattlePayload;
 import com.zottaks.clashcraft.network.PlaceBuildingPayload;
 import com.zottaks.clashcraft.network.PlaceWallLinePayload;
 import com.zottaks.clashcraft.network.ReturnHomePayload;
+import com.zottaks.clashcraft.network.SelectBaseSkinPayload;
 import com.zottaks.clashcraft.network.StartRaidPayload;
 import com.zottaks.clashcraft.network.StartResearchPayload;
 import com.zottaks.clashcraft.network.TrainTroopPayload;
 import com.zottaks.clashcraft.network.UpgradeBuildingPayload;
 import com.zottaks.clashcraft.network.UpgradeWallsPayload;
+import com.zottaks.clashcraft.village.BaseSkin;
 import com.zottaks.clashcraft.village.VillageAchievement;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -1306,6 +1308,13 @@ public class RtsScreen extends Screen {
         CocUiStyle.drawRoundedBox(g, bodyX, bodyY, bodyW, bodyH, CocUiStyle.SHOP_BODY_BG, 0xFF3A2918);
         g.fill(bodyX + 4, bodyY + 4, bodyX + bodyW - 4, bodyY + bodyH - 4, CocUiStyle.SHOP_BODY_INNER);
 
+        if (shopCategory == ShopCategory.SKINS) {
+            renderBaseSkinCards(g, bodyX, bodyY, bodyW, bodyH, mouseX, mouseY);
+            g.drawCenteredString(this.font, Component.translatable("gui.clashcraft.skins.footer"),
+                    px + pw / 2, py + ph - 14, 0xE6F0E4CE);
+            return;
+        }
+
         // Build filtered + sorted card list (available first, maxed/locked last)
         List<BuildingType> items = getSortedShopItems(shopCategory);
         int totalCardsW = items.size() * SHOP_CARD_W + Math.max(0, items.size() - 1) * SHOP_CARD_GAP;
@@ -1368,6 +1377,101 @@ public class RtsScreen extends Screen {
         // Footer hint
         g.drawCenteredString(this.font, Component.translatable("gui.clashcraft.shop.footer"),
                 px + pw / 2, py + ph - 14, 0xE6F0E4CE);
+    }
+
+    private void renderBaseSkinCards(GuiGraphics g, int bodyX, int bodyY, int bodyW, int bodyH, int mouseX, int mouseY) {
+        int viewX = bodyX + 14;
+        int viewY = bodyY + 6;
+        int viewW = bodyW - 28;
+        int viewH = bodyH - 12;
+        int cardW = 110;
+        int cardH = Math.min(SHOP_CARD_H, viewH);
+        int gap = SHOP_CARD_GAP;
+        int totalW = BaseSkin.values().length * cardW + (BaseSkin.values().length - 1) * gap;
+        shopMaxScroll = Math.max(0, totalW - viewW);
+        shopScroll = Mth.clamp(shopScroll, 0, shopMaxScroll);
+        int startX = viewX - shopScroll + (totalW < viewW ? (viewW - totalW) / 2 : 0);
+        int cardY = viewY + Math.max(0, (viewH - cardH) / 2);
+
+        g.enableScissor(viewX, viewY, viewX + viewW, viewY + viewH);
+        try {
+            for (int i = 0; i < BaseSkin.values().length; i++) {
+                BaseSkin skin = BaseSkin.values()[i];
+                int x = startX + i * (cardW + gap);
+                if (x + cardW < viewX || x > viewX + viewW) continue;
+                boolean unlocked = ClientVillageData.hasBaseSkin(skin.getId());
+                boolean active = ClientVillageData.getBaseSkin() == skin;
+                Rect card = new Rect(x, cardY, cardW, cardH);
+                boolean hover = card.contains(mouseX, mouseY);
+                CocUiStyle.drawRoundedGradient(g, x, cardY, cardW, cardH,
+                        hover ? 0xFFFFF9E8 : CocUiStyle.CARD_BG_TOP, CocUiStyle.CARD_BG_BOT,
+                        active ? 0xFF47A96B : (hover ? 0xFFD98B0A : 0xFF4A3621));
+                g.drawCenteredString(this.font, Component.translatable("gui.clashcraft.skin." + skin.getId()),
+                        x + cardW / 2, cardY + 8, CocUiStyle.TEXT_DARK);
+
+                int previewX = x + 19;
+                int previewY = cardY + 29;
+                int tile = 17;
+                g.fill(previewX, previewY, previewX + tile, previewY + tile, skin.getPreviewA());
+                g.fill(previewX + tile, previewY, previewX + tile * 2, previewY + tile, skin.getPreviewB());
+                g.fill(previewX, previewY + tile, previewX + tile, previewY + tile * 2, skin.getPreviewB());
+                g.fill(previewX + tile, previewY + tile, previewX + tile * 2, previewY + tile * 2, skin.getPreviewA());
+                g.fill(previewX - 3, previewY + tile * 2, previewX + tile * 2 + 3, previewY + tile * 2 + 5, skin.getPreviewB());
+                g.fill(previewX - 3, previewY - 3, previewX + tile * 2 + 3, previewY, 0xFF56483B);
+                g.fill(previewX - 3, previewY, previewX, previewY + tile * 2, 0xFF56483B);
+                g.fill(previewX + tile * 2, previewY, previewX + tile * 2 + 3, previewY + tile * 2, 0xFF56483B);
+
+                List<net.minecraft.util.FormattedCharSequence> desc = this.font.split(
+                        Component.translatable("gui.clashcraft.skin." + skin.getId() + ".desc"), cardW - 12);
+                int dy = cardY + 70;
+                for (int line = 0; line < Math.min(2, desc.size()); line++) {
+                    g.drawCenteredString(this.font, desc.get(line), x + cardW / 2, dy + line * 10, 0xFF5E5142);
+                }
+
+                String buttonLabel;
+                boolean canClick = true;
+                if (active) {
+                    buttonLabel = Component.translatable("gui.clashcraft.skin.active").getString();
+                } else if (unlocked) {
+                    buttonLabel = Component.translatable("gui.clashcraft.skin.apply").getString();
+                } else {
+                    buttonLabel = "◆ " + skin.getEmeraldCost();
+                    canClick = ClientVillageData.getEmeralds() >= skin.getEmeraldCost();
+                }
+                int btnY = cardY + cardH - 31;
+                Rect btn = new Rect(x + 7, btnY, cardW - 14, 23);
+                CocUiStyle.drawGlossyButton(g, btn.x, btn.y, btn.w, btn.h,
+                        canClick ? CocUiStyle.BTN_ORANGE : CocUiStyle.BTN_TAB_IDLE,
+                        CocUiStyle.BTN_ORANGE_HOVER, hover && canClick, true);
+                CocUiStyle.drawOutlinedCenteredString(g, this.font, buttonLabel, btn.x + btn.w / 2, btn.y + 7,
+                        0xFFFFFFFF);
+                if (canClick && !active) {
+                    dynamicButtons.add(new ClickRegion(btn, true, () -> {
+                        playClick();
+                        PacketDistributor.sendToServer(new SelectBaseSkinPayload(skin.getId()));
+                    }));
+                }
+            }
+        } finally {
+            g.disableScissor();
+        }
+        if (shopMaxScroll > 0) {
+            int arrowY = bodyY + (bodyH - 34) / 2;
+            if (shopScroll > 0) {
+                Rect left = new Rect(bodyX + 2, arrowY, 18, 34);
+                CocUiStyle.drawGlossyButton(g, left.x, left.y, left.w, left.h, CocUiStyle.BTN_ORANGE, CocUiStyle.BTN_ORANGE_HOVER,
+                        left.contains(mouseX, mouseY), true);
+                CocUiStyle.drawOutlinedCenteredString(g, this.font, "<", left.x + 9, left.y + 12, 0xFFFFFFFF);
+                dynamicButtons.add(new ClickRegion(left, true, () -> shopScroll = Math.max(0, shopScroll - cardW - gap)));
+            }
+            if (shopScroll < shopMaxScroll) {
+                Rect right = new Rect(bodyX + bodyW - 20, arrowY, 18, 34);
+                CocUiStyle.drawGlossyButton(g, right.x, right.y, right.w, right.h, CocUiStyle.BTN_ORANGE, CocUiStyle.BTN_ORANGE_HOVER,
+                        right.contains(mouseX, mouseY), true);
+                CocUiStyle.drawOutlinedCenteredString(g, this.font, ">", right.x + 9, right.y + 12, 0xFFFFFFFF);
+                dynamicButtons.add(new ClickRegion(right, true, () -> shopScroll = Math.min(shopMaxScroll, shopScroll + cardW + gap)));
+            }
+        }
     }
 
     private void renderShopCard(

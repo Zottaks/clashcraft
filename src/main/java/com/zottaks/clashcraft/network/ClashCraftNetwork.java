@@ -9,7 +9,7 @@ public final class ClashCraftNetwork {
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("8");
+        PayloadRegistrar registrar = event.registrar("9");
 
         registrar.playToClient(SyncVillagePayload.TYPE, SyncVillagePayload.STREAM_CODEC, SyncVillagePayload::handle);
         registrar.playToClient(SyncBattlePayload.TYPE, SyncBattlePayload.STREAM_CODEC, SyncBattlePayload::handle);
@@ -23,6 +23,7 @@ public final class ClashCraftNetwork {
         registrar.playToServer(CollectAllPayload.TYPE, CollectAllPayload.STREAM_CODEC, CollectAllPayload::handle);
         registrar.playToServer(DemolishBuildingPayload.TYPE, DemolishBuildingPayload.STREAM_CODEC, DemolishBuildingPayload::handle);
         registrar.playToServer(ClaimAchievementPayload.TYPE, ClaimAchievementPayload.STREAM_CODEC, ClaimAchievementPayload::handle);
+        registrar.playToServer(SelectBaseSkinPayload.TYPE, SelectBaseSkinPayload.STREAM_CODEC, SelectBaseSkinPayload::handle);
         registrar.playToServer(StartRaidPayload.TYPE, StartRaidPayload.STREAM_CODEC, StartRaidPayload::handle);
         registrar.playToServer(TrainTroopPayload.TYPE, TrainTroopPayload.STREAM_CODEC, TrainTroopPayload::handle);
         registrar.playToServer(CancelTrainPayload.TYPE, CancelTrainPayload.STREAM_CODEC, CancelTrainPayload::handle);

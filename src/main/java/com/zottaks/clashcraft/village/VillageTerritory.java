@@ -222,8 +222,17 @@ public final class VillageTerritory {
      * Iconic subtle Clash of Clans 2x2 vibrant green grass/moss checkerboard.
      */
     public static BlockState getLawnBlock(int worldX, int worldZ) {
-        boolean alt = ((Math.floorDiv(worldX, 2) + Math.floorDiv(worldZ, 2)) & 1) == 0;
-        return alt ? Blocks.GRASS_BLOCK.defaultBlockState() : Blocks.MOSS_BLOCK.defaultBlockState();
+        return BaseSkin.CLASSIC.cell(worldX, worldZ);
+    }
+
+    public static BlockState getLawnBlock(ServerLevel level, int worldX, int worldZ) {
+        for (PlayerVillage village : VillageSavedData.get(level).getAllVillages()) {
+            BuildingInstance th = village.getTownHall();
+            if (th != null && isInsideVillageBorder(th, worldX + 0.5, worldZ + 0.5)) {
+                return village.getBaseSkin().cell(worldX, worldZ);
+            }
+        }
+        return getLawnBlock(worldX, worldZ);
     }
 
     /**
@@ -231,6 +240,10 @@ public final class VillageTerritory {
      * If {@code protectedData} is non-null, existing protected building columns are preserved.
      */
     public static void terraformAroundTownHall(ServerLevel level, BlockPos thOrigin, VillageSavedData protectedData) {
+        terraformAroundTownHall(level, thOrigin, protectedData, BaseSkin.CLASSIC);
+    }
+
+    public static void terraformAroundTownHall(ServerLevel level, BlockPos thOrigin, VillageSavedData protectedData, BaseSkin skin) {
         int cx = thOrigin.getX() + BuildingType.TOWN_HALL.getSizeX() / 2;
         int cy = thOrigin.getY();
         int cz = thOrigin.getZ() + BuildingType.TOWN_HALL.getSizeZ() / 2;
@@ -280,14 +293,11 @@ public final class VillageTerritory {
 
                 BlockPos groundPos = new BlockPos(x, cy, z);
                 BlockState ground;
-                if (cheb <= 4 && protectedData == null) {
-                    // Warm dirt-path courtyard hugging the Town Hall
-                    ground = Blocks.DIRT_PATH.defaultBlockState();
-                } else if (cheb <= BUILD_HALF) {
-                    ground = getLawnBlock(x, z);
+                if (cheb <= BUILD_HALF) {
+                    ground = skin.cell(x, z);
                 } else if (cheb == BUILD_HALF + 1) {
-                    // Crisp border trim path marking the buildable village edge
-                    ground = Blocks.DIRT_PATH.defaultBlockState();
+                    // Theme-specific border trim marks the buildable village edge
+                    ground = skin.getBorderFloor().defaultBlockState();
                 } else {
                     int roll = rng.nextInt(10);
                     if (roll < 5) {
@@ -311,9 +321,9 @@ public final class VillageTerritory {
             for (int sz : new int[]{-b, b}) {
                 BlockPos corner = new BlockPos(cx + sx, cy, cz + sz);
                 if (level.hasChunk(corner.getX() >> 4, corner.getZ() >> 4)) {
-                    setSafe(level, corner, Blocks.STONE_BRICKS.defaultBlockState());
-                    setSafe(level, corner.above(1), Blocks.STONE_BRICKS.defaultBlockState());
-                    setSafe(level, corner.above(2), Blocks.LANTERN.defaultBlockState());
+                    setSafe(level, corner, skin.getCorner().defaultBlockState());
+                    setSafe(level, corner.above(1), skin.getCorner().defaultBlockState());
+                    setSafe(level, corner.above(2), skin.getLight().defaultBlockState());
                 }
             }
         }
@@ -321,10 +331,10 @@ public final class VillageTerritory {
             if (Math.abs(i) <= 2) {
                 continue; // keep cardinal entrances open
             }
-            placeBorderPost(level, cx + i, cy, cz - b);
-            placeBorderPost(level, cx + i, cy, cz + b);
-            placeBorderPost(level, cx - b, cy, cz + i);
-            placeBorderPost(level, cx + b, cy, cz + i);
+            placeBorderPost(level, cx + i, cy, cz - b, skin);
+            placeBorderPost(level, cx + i, cy, cz + b, skin);
+            placeBorderPost(level, cx - b, cy, cz + i, skin);
+            placeBorderPost(level, cx + b, cy, cz + i, skin);
         }
 
         // 3. Outer Clash of Clans pine forest, boulders, bushes, fallen trunks & wildflowers
@@ -421,6 +431,46 @@ public final class VillageTerritory {
         }
     }
 
+    /** Restyles only the village floor and gray perimeter, leaving buildings and surrounding terrain intact. */
+    public static void applyBaseSkin(ServerLevel level, BuildingInstance townHall, VillageSavedData data, BaseSkin skin) {
+        if (townHall == null || skin == null) return;
+        int cx = centerX(townHall);
+        int cy = townHall.getOrigin().getY();
+        int cz = centerZ(townHall);
+        int b = BUILD_HALF + 1;
+        for (int dx = -b; dx <= b; dx++) {
+            for (int dz = -b; dz <= b; dz++) {
+                int cheb = Math.max(Math.abs(dx), Math.abs(dz));
+                int x = cx + dx;
+                int z = cz + dz;
+                BlockPos floor = new BlockPos(x, cy, z);
+                if (!level.hasChunk(x >> 4, z >> 4) || isColumnProtected(data, x, cy, z)) continue;
+                BlockState state = cheb <= BUILD_HALF
+                        ? skin.cell(x, z)
+                        : skin.getBorderFloor().defaultBlockState();
+                level.removeBlockEntity(floor);
+                level.setBlock(floor, state, FLAGS);
+            }
+        }
+        for (int sx : new int[]{-b, b}) {
+            for (int sz : new int[]{-b, b}) {
+                BlockPos corner = new BlockPos(cx + sx, cy, cz + sz);
+                if (level.hasChunk(corner.getX() >> 4, corner.getZ() >> 4)) {
+                    setSafe(level, corner, skin.getCorner().defaultBlockState());
+                    setSafe(level, corner.above(), skin.getCorner().defaultBlockState());
+                    setSafe(level, corner.above(2), skin.getLight().defaultBlockState());
+                }
+            }
+        }
+        for (int i = -b + 7; i <= b - 7; i += 7) {
+            if (Math.abs(i) <= 2) continue;
+            placeBorderPost(level, cx + i, cy, cz - b, skin);
+            placeBorderPost(level, cx + i, cy, cz + b, skin);
+            placeBorderPost(level, cx - b, cy, cz + i, skin);
+            placeBorderPost(level, cx + b, cy, cz + i, skin);
+        }
+    }
+
     private static boolean isColumnProtected(VillageSavedData data, int x, int baseY, int z) {
         for (int dy = -2; dy <= 10; dy++) {
             if (data.isProtected(new BlockPos(x, baseY + dy, z))) {
@@ -430,12 +480,12 @@ public final class VillageTerritory {
         return false;
     }
 
-    private static void placeBorderPost(ServerLevel level, int x, int cy, int z) {
+    private static void placeBorderPost(ServerLevel level, int x, int cy, int z, BaseSkin skin) {
         if (!level.hasChunk(x >> 4, z >> 4)) {
             return;
         }
-        setSafe(level, new BlockPos(x, cy, z), Blocks.COBBLESTONE.defaultBlockState());
-        setSafe(level, new BlockPos(x, cy + 1, z), Blocks.MOSSY_COBBLESTONE_WALL.defaultBlockState());
+        setSafe(level, new BlockPos(x, cy, z), skin.getPostBase().defaultBlockState());
+        setSafe(level, new BlockPos(x, cy + 1, z), skin.getPostWall().defaultBlockState());
     }
 
     private static void placePineTree(ServerLevel level, int x, int baseY, int z, int height, BlockState leaves) {

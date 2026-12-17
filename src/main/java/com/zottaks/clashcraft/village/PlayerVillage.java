@@ -37,6 +37,8 @@ public class PlayerVillage {
     private final Set<String> claimedAchievements = new HashSet<>();
     private final Set<String> notifiedAchievements = new HashSet<>();
     private final List<BuildingInstance> buildings = new ArrayList<>();
+    private String baseSkinId = BaseSkin.CLASSIC.getId();
+    private final Set<String> unlockedBaseSkins = new HashSet<>(Set.of(BaseSkin.CLASSIC.getId()));
 
     private final EnumMap<TroopType, Integer> armyCounts = new EnumMap<>(TroopType.class);
     private final EnumMap<TroopType, Integer> troopLevels = new EnumMap<>(TroopType.class);
@@ -65,6 +67,28 @@ public class PlayerVillage {
 
     public UUID getOwnerId() {
         return ownerId;
+    }
+
+    public BaseSkin getBaseSkin() {
+        return BaseSkin.byId(baseSkinId);
+    }
+
+    public boolean hasBaseSkin(String id) {
+        return unlockedBaseSkins.contains(BaseSkin.byId(id).getId());
+    }
+
+    public Set<String> getUnlockedBaseSkins() {
+        return Collections.unmodifiableSet(unlockedBaseSkins);
+    }
+
+    public boolean unlockBaseSkin(BaseSkin skin) {
+        return unlockedBaseSkins.add(skin.getId());
+    }
+
+    public void setBaseSkin(BaseSkin skin) {
+        if (hasBaseSkin(skin.getId())) {
+            baseSkinId = skin.getId();
+        }
     }
 
     public long getGold() {
@@ -539,6 +563,10 @@ public class PlayerVillage {
         tag.putInt("TotalTroopsTrained", totalTroopsTrained);
         tag.putInt("TotalBattlesWon", totalBattlesWon);
         tag.putInt("TotalBattleStars", totalBattleStars);
+        tag.putString("BaseSkin", getBaseSkin().getId());
+        ListTag skinUnlocks = new ListTag();
+        for (String id : unlockedBaseSkins) skinUnlocks.add(StringTag.valueOf(id));
+        tag.put("UnlockedBaseSkins", skinUnlocks);
 
         CompoundTag armyTag = new CompoundTag();
         for (TroopType t : TroopType.values()) {
@@ -605,6 +633,13 @@ public class PlayerVillage {
         village.totalTroopsTrained = Math.max(0, tag.getInt("TotalTroopsTrained"));
         village.totalBattlesWon = Math.max(0, tag.getInt("TotalBattlesWon"));
         village.totalBattleStars = Math.max(0, tag.getInt("TotalBattleStars"));
+        village.baseSkinId = BaseSkin.byId(tag.getString("BaseSkin")).getId();
+        ListTag unlockedSkins = tag.getList("UnlockedBaseSkins", Tag.TAG_STRING);
+        for (int i = 0; i < unlockedSkins.size(); i++) {
+            village.unlockedBaseSkins.add(BaseSkin.byId(unlockedSkins.getString(i)).getId());
+        }
+        village.unlockedBaseSkins.add(BaseSkin.CLASSIC.getId());
+        if (!village.unlockedBaseSkins.contains(village.baseSkinId)) village.baseSkinId = BaseSkin.CLASSIC.getId();
 
         CompoundTag armyTag = tag.getCompound("Army");
         for (TroopType t : TroopType.values()) {

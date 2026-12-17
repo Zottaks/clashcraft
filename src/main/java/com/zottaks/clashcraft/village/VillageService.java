@@ -75,7 +75,9 @@ public final class VillageService {
                 village.getTrainingEndTick(),
                 village.getResearchTroop() != null ? village.getResearchTroop().ordinal() : -1,
                 village.getResearchStartTick(),
-                village.getResearchEndTick()
+                village.getResearchEndTick(),
+                village.getBaseSkin().getId(),
+                new HashSet<>(village.getUnlockedBaseSkins())
         );
         PacketDistributor.sendToPlayer(player, payload);
     }
@@ -268,6 +270,36 @@ public final class VillageService {
         return true;
     }
 
+    public static void selectBaseSkin(ServerPlayer player, String skinId) {
+        ServerLevel level = BattleService.getHomeLevel(player);
+        VillageSavedData data = VillageSavedData.get(level);
+        PlayerVillage village = data.getIfPresent(player.getUUID());
+        if (village == null || village.getTownHall() == null) {
+            sendFeedback(player, "msg.clashcraft.skin_need_th", true);
+            return;
+        }
+        BaseSkin skin = BaseSkin.byId(skinId);
+        boolean newlyUnlocked = !village.hasBaseSkin(skin.getId());
+        if (newlyUnlocked) {
+            int cost = skin.getEmeraldCost();
+            if (village.getEmeralds() < cost) {
+                sendFeedback(player, "msg.clashcraft.skin_need_emeralds", true, String.valueOf(cost));
+                return;
+            }
+            village.spend(0L, 0L, cost);
+            village.unlockBaseSkin(skin);
+        }
+        village.setBaseSkin(skin);
+        VillageTerritory.applyBaseSkin(level, village.getTownHall(), data, skin);
+        data.setDirty();
+        syncPlayer(player);
+        if (newlyUnlocked) {
+            sendFeedback(player, "msg.clashcraft.skin_unlocked", false, "key:gui.clashcraft.skin." + skin.getId());
+        } else {
+            sendFeedback(player, "msg.clashcraft.skin_applied", false, "key:gui.clashcraft.skin." + skin.getId());
+        }
+    }
+
     public static boolean terraformExistingVillage(ServerPlayer player) {
         ServerLevel level = player.serverLevel();
         VillageSavedData data = VillageSavedData.get(level);
@@ -276,7 +308,7 @@ public final class VillageService {
         if (th == null) {
             return false;
         }
-        VillageTerritory.terraformAroundTownHall(level, th.getOrigin(), data);
+        VillageTerritory.terraformAroundTownHall(level, th.getOrigin(), data, village.getBaseSkin());
         DefenseService.ensureVillageCitizens(level, village);
         syncPlayer(player);
         return true;

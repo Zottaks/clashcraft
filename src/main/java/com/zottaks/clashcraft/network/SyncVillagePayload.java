@@ -40,7 +40,9 @@ public record SyncVillagePayload(
         long trainingEndTick,
         int researchTroopOrdinal,
         long researchStartTick,
-        long researchEndTick
+        long researchEndTick,
+        String baseSkinId,
+        Set<String> unlockedBaseSkinIds
 ) implements CustomPacketPayload {
 
     public static final Type<SyncVillagePayload> TYPE = new Type<>(ClashCraftMod.id("sync_village"));
@@ -89,6 +91,9 @@ public record SyncVillagePayload(
         buf.writeVarInt(msg.researchTroopOrdinal);
         buf.writeVarLong(msg.researchStartTick);
         buf.writeVarLong(msg.researchEndTick);
+        buf.writeUtf(msg.baseSkinId, 32);
+        buf.writeVarInt(msg.unlockedBaseSkinIds.size());
+        for (String id : msg.unlockedBaseSkinIds) buf.writeUtf(id, 32);
     }
 
     private static SyncVillagePayload decode(FriendlyByteBuf buf) {
@@ -136,6 +141,10 @@ public record SyncVillagePayload(
         int researchOrd = buf.readVarInt();
         long resStart = buf.readVarLong();
         long resEnd = buf.readVarLong();
+        String baseSkinId = buf.readUtf(32);
+        int skinCount = Math.min(16, Math.max(0, buf.readVarInt()));
+        Set<String> unlockedBaseSkinIds = new HashSet<>();
+        for (int i = 0; i < skinCount; i++) unlockedBaseSkinIds.add(buf.readUtf(32));
 
         return new SyncVillagePayload(
                 homeDim,
@@ -145,7 +154,7 @@ public record SyncVillagePayload(
                 totalWins, totalStars,
                 claimed, buildings,
                 armyCounts, troopLevels, queue, trainStart, trainEnd,
-                researchOrd, resStart, resEnd
+                researchOrd, resStart, resEnd, baseSkinId, unlockedBaseSkinIds
         );
     }
 

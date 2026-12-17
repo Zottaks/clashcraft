@@ -106,7 +106,7 @@ jobs:
       - name: Upload Mod JAR
         uses: actions/upload-artifact@v4
         with:
-          name: clashcraft-0.9.0-neoforge-1.21.1
+          name: clashcraft-0.10.0-neoforge-1.21.1
           path: build/libs/clashcraft-*.jar
 
       - name: Upload Music Resource Pack Template
