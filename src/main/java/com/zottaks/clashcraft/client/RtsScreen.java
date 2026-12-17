@@ -3375,13 +3375,13 @@ public class RtsScreen extends Screen {
             CocUiStyle.drawOutlinedCenteredString(g, this.font,
                     Component.translatable("gui.clashcraft.battle.destruction", pct),
                     mx + mw / 2, my + 78, 0xFFF4F5F7);
-            int barX = mx + 24;
+            int resultBarX = mx + 24;
             int barY = my + 96;
-            int barW = mw - 48;
-            g.fill(barX, barY, barX + barW, barY + 9, 0xFF0E1118);
-            int filled = Math.max(0, Math.min(barW, Math.round(barW * pct / 100.0F)));
-            if (filled > 0) {
-                g.fillGradient(barX + 1, barY + 1, barX + filled, barY + 8,
+            int resultBarW = mw - 48;
+            g.fill(resultBarX, barY, resultBarX + resultBarW, barY + 9, 0xFF0E1118);
+            int resultBarFilled = Math.max(0, Math.min(resultBarW, Math.round(resultBarW * pct / 100.0F)));
+            if (resultBarFilled > 0) {
+                g.fillGradient(resultBarX + 1, barY + 1, resultBarX + resultBarFilled, barY + 8,
                         victory ? 0xFFFFD84D : 0xFFF36B6B, victory ? 0xFFF59E0B : 0xFFB83245);
             }
 
