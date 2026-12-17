@@ -45,15 +45,23 @@ public class ArcherGarrisonEntity extends PathfinderMob {
         this.setPersistenceRequired();
         this.noPhysics = true;
         if (!level.isClientSide) {
-            this.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+            this.setItemSlot(EquipmentSlot.MAINHAND, getGarrisonItem());
             this.setDropChance(EquipmentSlot.MAINHAND, 0.0F);
         }
+    }
+
+    protected ItemStack getGarrisonItem() {
+        return new ItemStack(Items.BOW);
     }
 
     public static AttributeSupplier.Builder createAttributes() {
         return Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 20.0)
                 .add(Attributes.MOVEMENT_SPEED, 0.0);
+    }
+
+    protected BuildingType getSupportedTowerType() {
+        return BuildingType.ARCHER_TOWER;
     }
 
     public void bindToTower(UUID ownerId, UUID towerId, Vec3 perch) {
@@ -125,7 +133,7 @@ public class ArcherGarrisonEntity extends PathfinderMob {
                 if (this.level() instanceof ServerLevel sl) {
                     PlayerVillage village = VillageSavedData.get(sl).getIfPresent(this.ownerId);
                     BuildingInstance tower = village != null ? village.findBuilding(this.towerId) : null;
-                    if (tower == null || tower.getType() != BuildingType.ARCHER_TOWER || tower.isBusy() || tower.getLevel() <= 0) {
+                    if (tower == null || tower.getType() != getSupportedTowerType() || tower.isBusy() || tower.getLevel() <= 0) {
                         this.discard();
                     }
                 }

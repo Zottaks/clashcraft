@@ -2498,6 +2498,7 @@ public class RtsScreen extends Screen {
                     && remainingGold >= unitCost
                     && ClientVillageData.isInsideBorder(pos, wall)
                     && !ClientVillageData.overlapsAny(pos, wall)
+                    && !ClientVillageData.violatesSpacing(pos, wall)
                     && BuildingBuilder.isTerrainSuitable(mc.level, pos, wall);
             if (valid) {
                 remainingLimit--;

@@ -8,6 +8,7 @@ import com.zottaks.clashcraft.entity.GiantEntity;
 import com.zottaks.clashcraft.entity.GoblinEntity;
 import com.zottaks.clashcraft.entity.MortarShellEntity;
 import com.zottaks.clashcraft.entity.VillageCitizenEntity;
+import com.zottaks.clashcraft.entity.WizardGarrisonEntity;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -43,6 +44,12 @@ public final class ModEntities {
                     .clientTrackingRange(16)
                     .build("archer"));
 
+    public static final DeferredHolder<EntityType<?>, EntityType<WizardGarrisonEntity>> WIZARD_GARRISON =
+            ENTITIES.register("wizard_garrison", () -> EntityType.Builder.of(WizardGarrisonEntity::new, MobCategory.CREATURE)
+                    .sized(0.6F, 1.85F)
+                    .clientTrackingRange(16)
+                    .build("wizard_garrison"));
+
     public static final DeferredHolder<EntityType<?>, EntityType<VillageCitizenEntity>> VILLAGER =
             ENTITIES.register("villager", () -> EntityType.Builder.of(VillageCitizenEntity::new, MobCategory.CREATURE)
                     .sized(0.55F, 1.72F)
@@ -70,6 +77,7 @@ public final class ModEntities {
         event.put(GOBLIN.get(), GoblinEntity.createAttributes().build());
         event.put(GIANT.get(), GiantEntity.createAttributes().build());
         event.put(ARCHER.get(), ArcherGarrisonEntity.createAttributes().build());
+        event.put(WIZARD_GARRISON.get(), WizardGarrisonEntity.createAttributes().build());
         event.put(VILLAGER.get(), VillageCitizenEntity.createAttributes().build());
         event.put(ALLIED_TROOP.get(), AlliedTroopEntity.createAttributes().build());
     }

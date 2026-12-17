@@ -348,14 +348,10 @@ public final class ClientVillageData {
     }
 
     public static boolean violatesSpacing(BlockPos origin, BuildingType type) {
-        if (type.isWall()) {
-            return false;
-        }
         for (BuildingInstance b : buildings) {
-            if (b.getType().isWall()) {
-                continue;
-            }
-            if (b.overlapsFootprint(origin, type.getSizeX(), type.getSizeZ(), BuildingInstance.MIN_BUILDING_SPACING)) {
+            int margin = type.isWall() && b.getType().isWall()
+                    ? 0 : BuildingInstance.MIN_BUILDING_SPACING;
+            if (b.overlapsFootprint(origin, type.getSizeX(), type.getSizeZ(), margin)) {
                 return true;
             }
         }

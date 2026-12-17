@@ -6,6 +6,7 @@ import com.zottaks.clashcraft.building.BuildingLevelStats;
 import com.zottaks.clashcraft.building.BuildingType;
 import com.zottaks.clashcraft.entity.AlliedTroopEntity;
 import com.zottaks.clashcraft.entity.ArcherGarrisonEntity;
+import com.zottaks.clashcraft.entity.WizardGarrisonEntity;
 import com.zottaks.clashcraft.entity.MortarShellEntity;
 import com.zottaks.clashcraft.network.SyncBattlePayload;
 import com.zottaks.clashcraft.registry.ModEntities;
@@ -542,6 +543,7 @@ public final class BattleService {
                     VillageFx.playSound(level, muzzle.x, muzzle.y, muzzle.z, SoundEvents.ARROW_SHOOT, SoundSource.BLOCKS, 0.8F, 1.25F);
                 }
                 case WIZARD_TOWER -> {
+                    aimBattleWizard(level, b, impact);
                     spawnTrail(level, muzzle, impact, ParticleTypes.WITCH, 12, 0.55);
                     VillageFx.spawnParticles(level, ParticleTypes.DRAGON_BREATH, impact.x, impact.y, impact.z, 12, 0.85, 0.4, 0.85, 0.03);
                     VillageFx.playSound(level, muzzle.x, muzzle.y, muzzle.z, SoundEvents.EVOKER_CAST_SPELL, SoundSource.BLOCKS, 0.85F, 1.35F);
@@ -575,6 +577,16 @@ public final class BattleService {
                 session.arenaCenterX + r, session.arenaGroundY + 24, session.arenaCenterZ + r);
         return level.getEntitiesOfClass(AlliedTroopEntity.class, box,
                 e -> e.isAlive() && session.playerId.equals(e.getBattleAttackerId()));
+    }
+
+    private static void aimBattleWizard(ServerLevel level, BattleBuilding tower, Vec3 target) {
+        AABB box = new AABB(tower.getOrigin()).inflate(3.0, 10.0, 3.0);
+        for (WizardGarrisonEntity mage : level.getEntitiesOfClass(WizardGarrisonEntity.class, box)) {
+            if (tower.getId().equals(mage.getTowerId())) {
+                mage.aimAndShootAt(target);
+                break;
+            }
+        }
     }
 
     private static void aimBattleArcher(ServerLevel level, BattleBuilding tower, Vec3 target) {

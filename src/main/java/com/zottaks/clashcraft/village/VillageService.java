@@ -189,6 +189,8 @@ public final class VillageService {
         BuildingBuilder.placeCompletedBuilding(level, building);
         if (building.getType() == BuildingType.ARCHER_TOWER) {
             DefenseService.ensureTowerArcher(level, building);
+        } else if (building.getType() == BuildingType.WIZARD_TOWER) {
+            DefenseService.ensureWizardTowerMage(level, building);
         } else if (building.getType() == BuildingType.TOWN_HALL) {
             DefenseService.ensureVillageCitizens(level, village);
         } else if (building.getType().isArmyCamp()) {
@@ -357,6 +359,13 @@ public final class VillageService {
                 if (firstError == null && unique.size() == 1) firstError = "msg.clashcraft.err.overlap";
                 continue;
             }
+            if (data.violatesBuildingSpacing(origin, wall)) {
+                if (firstError == null) {
+                    firstError = "msg.clashcraft.err.spacing";
+                    firstErrorArgs = new String[]{String.valueOf(BuildingInstance.MIN_BUILDING_SPACING)};
+                }
+                continue;
+            }
             if (currentCount >= maxCount) {
                 if (firstError == null) {
                     firstError = "msg.clashcraft.err.limit";
@@ -494,6 +503,8 @@ public final class VillageService {
             BuildingBuilder.placeCompletedBuilding(level, instance);
             if (type == BuildingType.ARCHER_TOWER) {
                 DefenseService.ensureTowerArcher(level, instance);
+            } else if (type == BuildingType.WIZARD_TOWER) {
+                DefenseService.ensureWizardTowerMage(level, instance);
             }
         } else {
             BuildingBuilder.placeScaffolding(level, instance);
@@ -558,6 +569,8 @@ public final class VillageService {
             BuildingBuilder.placeCompletedBuilding(level, building);
             if (building.getType() == BuildingType.ARCHER_TOWER) {
                 DefenseService.ensureTowerArcher(level, building);
+            } else if (building.getType() == BuildingType.WIZARD_TOWER) {
+                DefenseService.ensureWizardTowerMage(level, building);
             } else if (building.getType() == BuildingType.TOWN_HALL) {
                 DefenseService.ensureVillageCitizens(level, village);
             }
@@ -572,6 +585,7 @@ public final class VillageService {
         } else {
             building.startTask(next.level(), level.getGameTime(), durationTicks);
             DefenseService.removeTowerArcher(level, building);
+            DefenseService.removeWizardTowerMage(level, building);
             BuildingBuilder.placeScaffolding(level, building);
             data.addProtectionFor(building);
             data.setDirty();
@@ -800,6 +814,7 @@ public final class VillageService {
         village.removeBuilding(buildingId);
         DefenseService.forgetBuilding(buildingId);
         DefenseService.removeTowerArcher(level, building);
+        DefenseService.removeWizardTowerMage(level, building);
         if (building.getType().isArmyBuilding()) {
             ArmyService.onArmyBuildingRemoved(level, village, building);
         }
@@ -905,6 +920,8 @@ public final class VillageService {
                 BuildingBuilder.placeCompletedBuildingSilent(level, b);
                 if (b.getType() == BuildingType.ARCHER_TOWER) {
                     DefenseService.ensureTowerArcher(level, b);
+                } else if (b.getType() == BuildingType.WIZARD_TOWER) {
+                    DefenseService.ensureWizardTowerMage(level, b);
                 }
                 rebuilt++;
             }
@@ -923,6 +940,7 @@ public final class VillageService {
         for (BuildingInstance building : village.getBuildings()) {
             DefenseService.forgetBuilding(building.getId());
             DefenseService.removeTowerArcher(level, building);
+            DefenseService.removeWizardTowerMage(level, building);
             BuildingBuilder.clearForDemolition(level, building);
         }
         DefenseService.removeVillageCitizens(level, player.getUUID(), th);

@@ -93,6 +93,7 @@ jobs:
           jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/army/TroopType.class$"
           jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/battle/BattleService.class$"
           jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/entity/AlliedTroopEntity.class$"
+          jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/entity/WizardGarrisonEntity.class$"
           jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/entity/MortarShellEntity.class$"
           jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/client/MortarShellRenderer.class$"
           jar tf "$JAR_FILE" | grep -q "^com/zottaks/clashcraft/network/UpgradeWallsPayload.class$"
@@ -106,7 +107,7 @@ jobs:
       - name: Upload Mod JAR
         uses: actions/upload-artifact@v4
         with:
-          name: clashcraft-0.10.0-neoforge-1.21.1
+          name: clashcraft-0.11.0-neoforge-1.21.1
           path: build/libs/clashcraft-*.jar
 
       - name: Upload Music Resource Pack Template

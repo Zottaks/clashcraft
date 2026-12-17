@@ -1,8 +1,10 @@
 package com.zottaks.clashcraft.battle;
 
 import com.zottaks.clashcraft.building.BuildingBuilder;
+import com.zottaks.clashcraft.building.BuildingInstance;
 import com.zottaks.clashcraft.building.BuildingType;
 import com.zottaks.clashcraft.entity.ArcherGarrisonEntity;
+import com.zottaks.clashcraft.entity.WizardGarrisonEntity;
 import com.zottaks.clashcraft.registry.ModEntities;
 import com.zottaks.clashcraft.village.VillageTerritory;
 import net.minecraft.core.BlockPos;
@@ -127,14 +129,14 @@ public final class EnemyBaseGenerator {
                 int ox = cx + off[0] - bt.getSizeX() / 2 + rng.nextInt(3) - 1;
                 int oz = cz + off[1] - bt.getSizeZ() / 2 + rng.nextInt(3) - 1;
                 BlockPos pos = new BlockPos(ox, cy, oz);
-                if (canPlaceNonWall(placed, pos, bt, cx, cz, 2)) {
+                if (canPlaceNonWall(placed, pos, bt, cx, cz, BuildingInstance.MIN_BUILDING_SPACING)) {
                     placed.add(createBuilding(bt, lv, pos));
                     ok = true;
                     break;
                 }
             }
             if (!ok) {
-                placeRandomRing(placed, bt, lv, cx, cy, cz, 6, 15, 2, rng);
+                placeRandomRing(placed, bt, lv, cx, cy, cz, 6, 15, BuildingInstance.MIN_BUILDING_SPACING, rng);
             }
         }
 
@@ -172,13 +174,13 @@ public final class EnemyBaseGenerator {
                 int sx = rng.nextBoolean() ? -22 : 20;
                 int sz = rng.nextBoolean() ? -22 : 20;
                 BlockPos corner = new BlockPos(cx + sx, cy, cz + sz);
-                if (canPlaceNonWall(placed, corner, bt, cx, cz, 2)) {
+                if (canPlaceNonWall(placed, corner, bt, cx, cz, BuildingInstance.MIN_BUILDING_SPACING)) {
                     placed.add(createBuilding(bt, lv, corner));
                     continue;
                 }
             }
-            if (!placeRandomRing(placed, bt, lv, cx, cy, cz, wallRadius + 2, 22, 2, rng)) {
-                placeRandomRing(placed, bt, lv, cx, cy, cz, 8, 23, 1, rng);
+            if (!placeRandomRing(placed, bt, lv, cx, cy, cz, wallRadius + 2, 22, BuildingInstance.MIN_BUILDING_SPACING, rng)) {
+                placeRandomRing(placed, bt, lv, cx, cy, cz, 8, 23, BuildingInstance.MIN_BUILDING_SPACING, rng);
             }
         }
 
@@ -200,6 +202,8 @@ public final class EnemyBaseGenerator {
             BuildingBuilder.placeBlueprintDirect(level, b.getOrigin(), b.getType(), b.getLevel());
             if (b.getType() == BuildingType.ARCHER_TOWER) {
                 spawnEnemyArcher(level, b);
+            } else if (b.getType() == BuildingType.WIZARD_TOWER) {
+                spawnEnemyWizard(level, b);
             }
         }
 
@@ -266,6 +270,17 @@ public final class EnemyBaseGenerator {
         }
     }
 
+    private static void spawnEnemyWizard(ServerLevel level, BattleBuilding tower) {
+        Vec3 perch = new Vec3(tower.getOrigin().getX() + 1.5,
+                tower.getOrigin().getY() + Math.max(4.8, tower.getHeight() - 0.9),
+                tower.getOrigin().getZ() + 1.5);
+        WizardGarrisonEntity mage = ModEntities.WIZARD_GARRISON.get().create(level);
+        if (mage != null) {
+            mage.bindToBattleTower(tower.getId(), perch);
+            level.addFreshEntity(mage);
+        }
+    }
+
     private static BattleBuilding createBuilding(BuildingType type, int level, BlockPos origin) {
         return new BattleBuilding(UUID.randomUUID(), type, level, origin, BattleBuilding.getDefaultMaxHp(type, level));
     }
@@ -288,7 +303,7 @@ public final class EnemyBaseGenerator {
             return false;
         }
         for (BattleBuilding b : placed) {
-            int m = b.getType().isWall() ? 1 : margin;
+            int m = margin;
             if (b.overlapsFootprint(origin, type.getSizeX(), type.getSizeZ(), m)) {
                 return false;
             }
@@ -303,7 +318,7 @@ public final class EnemyBaseGenerator {
             return false;
         }
         for (BattleBuilding b : placed) {
-            int m = b.getType().isWall() ? 0 : 1;
+            int m = b.getType().isWall() ? 0 : BuildingInstance.MIN_BUILDING_SPACING;
             if (b.overlapsFootprint(origin, 1, 1, m)) {
                 return false;
             }

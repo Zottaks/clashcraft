@@ -79,19 +79,15 @@ public class VillageSavedData extends SavedData {
     }
 
     /**
-     * Non-wall buildings must leave at least {@link BuildingInstance#MIN_BUILDING_SPACING} empty blocks
-     * between each other; walls can connect flush to walls and buildings.
+     * Enforces the same clear gap around all buildings and walls. Wall segments may touch other
+     * wall segments, but a wall must remain MIN_BUILDING_SPACING blocks clear of every structure.
      */
     public boolean violatesBuildingSpacing(BlockPos origin, BuildingType type) {
-        if (type.isWall()) {
-            return false;
-        }
         for (PlayerVillage village : villages.values()) {
             for (BuildingInstance existing : village.getBuildings()) {
-                if (existing.getType().isWall()) {
-                    continue;
-                }
-                if (existing.overlapsFootprint(origin, type.getSizeX(), type.getSizeZ(), BuildingInstance.MIN_BUILDING_SPACING)) {
+                int margin = type.isWall() && existing.getType().isWall()
+                        ? 0 : BuildingInstance.MIN_BUILDING_SPACING;
+                if (existing.overlapsFootprint(origin, type.getSizeX(), type.getSizeZ(), margin)) {
                     return true;
                 }
             }

@@ -7,6 +7,7 @@ import com.zottaks.clashcraft.entity.ArcherGarrisonEntity;
 import com.zottaks.clashcraft.entity.ClashTroopEntity;
 import com.zottaks.clashcraft.entity.MortarShellEntity;
 import com.zottaks.clashcraft.entity.VillageCitizenEntity;
+import com.zottaks.clashcraft.entity.WizardGarrisonEntity;
 import com.zottaks.clashcraft.registry.ModEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
@@ -75,6 +76,43 @@ public final class DefenseService {
                 archer.discard();
             }
         }
+    }
+
+    public static void removeWizardTowerMage(ServerLevel level, BuildingInstance tower) {
+        if (tower == null || tower.getType() != BuildingType.WIZARD_TOWER) return;
+        AABB box = new AABB(tower.getOrigin()).inflate(4.0, 12.0, 4.0);
+        for (WizardGarrisonEntity mage : level.getEntitiesOfClass(WizardGarrisonEntity.class, box)) {
+            if (tower.getId().equals(mage.getTowerId())) mage.discard();
+        }
+    }
+
+    public static void ensureWizardTowerMage(ServerLevel level, BuildingInstance tower) {
+        if (tower == null || tower.getType() != BuildingType.WIZARD_TOWER
+                || tower.isBusy() || tower.getLevel() <= 0 || !level.isLoaded(tower.getOrigin())) return;
+        Vec3 perch = new Vec3(tower.getOrigin().getX() + 1.5,
+                tower.getOrigin().getY() + Math.max(4.8, tower.getCurrentHeight() - 0.9),
+                tower.getOrigin().getZ() + 1.5);
+        AABB box = new AABB(tower.getOrigin()).inflate(4.0, 12.0, 4.0);
+        List<WizardGarrisonEntity> existing = level.getEntitiesOfClass(WizardGarrisonEntity.class, box,
+                mage -> tower.getId().equals(mage.getTowerId()) && mage.isAlive());
+        if (!existing.isEmpty()) {
+            existing.get(0).bindToTower(tower.getOwnerId(), tower.getId(), perch);
+            for (int i = 1; i < existing.size(); i++) existing.get(i).discard();
+            return;
+        }
+        WizardGarrisonEntity mage = ModEntities.WIZARD_GARRISON.get().create(level);
+        if (mage != null) {
+            mage.bindToTower(tower.getOwnerId(), tower.getId(), perch);
+            level.addFreshEntity(mage);
+        }
+    }
+
+    private static WizardGarrisonEntity findTowerMage(ServerLevel level, BuildingInstance tower) {
+        AABB box = new AABB(tower.getOrigin()).inflate(4.0, 12.0, 4.0);
+        for (WizardGarrisonEntity mage : level.getEntitiesOfClass(WizardGarrisonEntity.class, box)) {
+            if (tower.getId().equals(mage.getTowerId()) && mage.isAlive()) return mage;
+        }
+        return null;
     }
 
     public static void ensureTowerArcher(ServerLevel level, BuildingInstance tower) {
@@ -164,6 +202,8 @@ public final class DefenseService {
             for (BuildingInstance b : village.getBuildings()) {
                 if (b.getType() == BuildingType.ARCHER_TOWER && !b.isBusy() && b.getLevel() > 0) {
                     ensureTowerArcher(level, b);
+                } else if (b.getType() == BuildingType.WIZARD_TOWER && !b.isBusy() && b.getLevel() > 0) {
+                    ensureWizardTowerMage(level, b);
                 }
             }
             ensureVillageCitizens(level, village);
@@ -209,9 +249,10 @@ public final class DefenseService {
             }
             if (b.getType() == BuildingType.ARCHER_TOWER) {
                 ArcherGarrisonEntity archer = findTowerArcher(level, b);
-                if (archer != null) {
-                    archer.aimAndShootAt(target.getEyePosition());
-                }
+                if (archer != null) archer.aimAndShootAt(target.getEyePosition());
+            } else if (b.getType() == BuildingType.WIZARD_TOWER) {
+                WizardGarrisonEntity mage = findTowerMage(level, b);
+                if (mage != null) mage.aimAndShootAt(target.getEyePosition());
             }
             if (fireAt(level, village, b.getType(), stats, muzzle, target)) {
                 changed = true;
