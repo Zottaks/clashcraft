@@ -53,9 +53,11 @@ public final class VillageService {
                 level.dimension().location().toString(),
                 village.getGold(),
                 village.getElixir(),
+                village.getDarkElixir(),
                 village.getEmeralds(),
                 village.getGoldCapacity(),
                 village.getElixirCapacity(),
+                village.getDarkElixirCapacity(),
                 village.getBuilderCount(),
                 village.getBusyBuilders(),
                 level.getGameTime(),
@@ -725,24 +727,24 @@ public final class VillageService {
         }
 
         boolean isGold = building.getType().producesGold();
-        long added = isGold ? village.addGoldClamped(available) : village.addElixirClamped(available);
+        boolean isDark = building.getType().producesDarkElixir();
+        long added = isGold ? village.addGoldClamped(available)
+                : (isDark ? village.addDarkElixirClamped(available) : village.addElixirClamped(available));
         if (added <= 0) {
             sendFeedback(player, "msg.clashcraft.storage_full", true);
             return;
         }
 
         building.setStoredResource(building.getStoredResource() - added);
-        if (isGold) {
-            village.addTotalGoldCollected(added);
-        } else {
-            village.addTotalElixirCollected(added);
-        }
+        if (isGold) village.addTotalGoldCollected(added);
+        else if (!isDark) village.addTotalElixirCollected(added);
         BuildingBuilder.spawnCollectEffects(level, building, isGold);
         data.setDirty();
         boolean unlocked = checkAchievements(data, village, player);
         if (!unlocked) {
-            sendFeedback(player, isGold ? "msg.clashcraft.collected_gold" : "msg.clashcraft.collected_elixir",
-                    false, String.valueOf(added));
+            String collectedKey = isGold ? "msg.clashcraft.collected_gold"
+                    : (isDark ? "msg.clashcraft.collected_dark_elixir" : "msg.clashcraft.collected_elixir");
+            sendFeedback(player, collectedKey, false, String.valueOf(added));
         }
         syncPlayer(player);
     }
@@ -754,6 +756,7 @@ public final class VillageService {
 
         long totalGold = 0L;
         long totalElixir = 0L;
+        long totalDarkElixir = 0L;
         boolean hadStored = false;
 
         for (BuildingInstance building : village.getBuildings()) {
@@ -766,15 +769,15 @@ public final class VillageService {
             }
             hadStored = true;
             boolean isGold = building.getType().producesGold();
-            long added = isGold ? village.addGoldClamped(available) : village.addElixirClamped(available);
+            boolean isDark = building.getType().producesDarkElixir();
+            long added = isGold ? village.addGoldClamped(available)
+                    : (isDark ? village.addDarkElixirClamped(available) : village.addElixirClamped(available));
             if (added > 0) {
                 building.setStoredResource(building.getStoredResource() - added);
                 BuildingBuilder.spawnCollectEffects(level, building, isGold);
-                if (isGold) {
-                    totalGold += added;
-                } else {
-                    totalElixir += added;
-                }
+                if (isGold) totalGold += added;
+                else if (isDark) totalDarkElixir += added;
+                else totalElixir += added;
             }
         }
 
@@ -782,7 +785,7 @@ public final class VillageService {
             sendFeedback(player, "msg.clashcraft.nothing_to_collect", false);
             return;
         }
-        if (totalGold == 0 && totalElixir == 0) {
+        if (totalGold == 0 && totalElixir == 0 && totalDarkElixir == 0) {
             sendFeedback(player, "msg.clashcraft.storage_full", true);
             return;
         }
@@ -792,8 +795,13 @@ public final class VillageService {
         data.setDirty();
         boolean unlocked = checkAchievements(data, village, player);
         if (!unlocked) {
-            sendFeedback(player, "msg.clashcraft.collected_all", false,
-                    String.valueOf(totalGold), String.valueOf(totalElixir));
+            if (totalDarkElixir > 0) {
+                sendFeedback(player, "msg.clashcraft.collected_all_dark", false,
+                        String.valueOf(totalGold), String.valueOf(totalElixir), String.valueOf(totalDarkElixir));
+            } else {
+                sendFeedback(player, "msg.clashcraft.collected_all", false,
+                        String.valueOf(totalGold), String.valueOf(totalElixir));
+            }
         }
         syncPlayer(player);
     }

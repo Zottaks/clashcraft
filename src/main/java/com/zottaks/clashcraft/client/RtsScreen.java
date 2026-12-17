@@ -65,6 +65,7 @@ public class RtsScreen extends Screen {
 
     private static final ItemStack ICON_GOLD = new ItemStack(Items.GOLD_INGOT);
     private static final ItemStack ICON_ELIXIR = new ItemStack(Items.AMETHYST_SHARD);
+    private static final ItemStack ICON_DARK_ELIXIR = new ItemStack(Items.CRYING_OBSIDIAN);
     private static final ItemStack ICON_EMERALD = new ItemStack(Items.EMERALD);
     private static final ItemStack ICON_BUILDER = new ItemStack(Items.MACE);
     private static final ItemStack ICON_SHOP = new ItemStack(Items.CHEST);
@@ -519,8 +520,19 @@ public class RtsScreen extends Screen {
         g.drawString(this.font, elixirMax, x + 4, ey + barH + 1, 0xCCF5D0FE, true);
         uiBounds.add(new Rect(x, ey - 3, barW + 6, barH + 11));
 
+        // Dark elixir is deliberately gated behind its dedicated storage building.
+        int dy = ey + barH + 14;
+        if (ClientVillageData.getDarkElixirCapacity() > 0L) {
+            CocUiStyle.drawResourceMeter(g, this.font, x, dy, barW, barH,
+                    ClientVillageData.getDarkElixir(), ClientVillageData.getDarkElixirCapacity(),
+                    0xFFB66AE2, 0xFF4A145F, 0xFF742C91, ICON_DARK_ELIXIR);
+            Component darkMax = Component.translatable("gui.clashcraft.max_short", ClientVillageData.getDarkElixirCapacity());
+            g.drawString(this.font, darkMax, x + 4, dy + barH + 1, 0xFFD9B3F2, true);
+            uiBounds.add(new Rect(x, dy - 3, barW + 6, barH + 11));
+        }
+
         // Emeralds counter (CoC gem-style bar, uncapped, earned via achievements)
-        int emy = ey + barH + 15;
+        int emy = (ClientVillageData.getDarkElixirCapacity() > 0L ? dy : ey) + barH + 15;
         int emW = 94;
         int emX = this.width - emW - 12;
         CocUiStyle.drawEmeraldCounter(g, this.font, emX, emy, emW, 18, ClientVillageData.getEmeralds(), ICON_EMERALD);
@@ -835,13 +847,14 @@ public class RtsScreen extends Screen {
         if (showCollect) {
             int stored = b.getStoredWhole();
             boolean isGold = type.producesGold();
+            boolean isDark = type.producesDarkElixir();
             Rect colRect = new Rect(bx, btnY, btnW, btnH);
             boolean colHover = !showInfoPopup && colRect.contains(mouseX, mouseY);
             CocUiStyle.drawGlossyButton(g, colRect.x, colRect.y, btnW, btnH,
                     isGold ? CocUiStyle.BTN_GOLD : CocUiStyle.BTN_PURPLE,
                     isGold ? CocUiStyle.BTN_GOLD_HOVER : CocUiStyle.BTN_PURPLE_HOVER,
                     colHover, true);
-            g.renderItem(isGold ? ICON_GOLD : ICON_ELIXIR, colRect.x + (btnW - 16) / 2, colRect.y + 5);
+            g.renderItem(isGold ? ICON_GOLD : (isDark ? ICON_DARK_ELIXIR : ICON_ELIXIR), colRect.x + (btnW - 16) / 2, colRect.y + 5);
             CocUiStyle.drawOutlinedCenteredString(g, this.font, "+" + stored, colRect.x + btnW / 2, colRect.y + 22, 0xFFFFFFFF);
             g.drawCenteredString(this.font, Component.translatable("gui.clashcraft.collect_short"),
                     colRect.x + btnW / 2, colRect.y + btnH - 12, 0xFFF5F5F5);
@@ -1163,6 +1176,10 @@ public class RtsScreen extends Screen {
             g.drawString(this.font, Component.translatable("gui.clashcraft.capacity_bonus", stats.goldCapacityBonus()), sx, sy, 0xFF8A5A00, false);
         } else if (type == BuildingType.ELIXIR_STORAGE) {
             g.drawString(this.font, Component.translatable("gui.clashcraft.capacity_bonus", stats.elixirCapacityBonus()), sx, sy, 0xFF7E1594, false);
+        } else if (type == BuildingType.DARK_ELIXIR_STORAGE) {
+            g.drawString(this.font, Component.translatable("gui.clashcraft.capacity_bonus", stats.darkElixirCapacityBonus()), sx, sy, 0xFF742C91, false);
+        } else if (type == BuildingType.DARK_ELIXIR_DRILL) {
+            g.drawString(this.font, Component.translatable("gui.clashcraft.production", stats.productionPerMinute()), sx, sy, 0xFF742C91, false);
         } else if (type.isBuilderHut()) {
             g.drawString(this.font, Component.translatable("gui.clashcraft.builder_bonus"), sx, sy, 0xFF0E5A8A, false);
             g.drawString(this.font, Component.translatable("gui.clashcraft.no_upgrade"), sx, sy + 13, CocUiStyle.TEXT_DARK_MUTED, false);
@@ -1274,6 +1291,14 @@ public class RtsScreen extends Screen {
         g.drawString(this.font, emStr, resRight - emW + 19, py + 11, COL_EMERALD, true);
 
         int elRight = resRight - emW - 5;
+        if (ClientVillageData.getDarkElixirCapacity() > 0L) {
+            String darkStr = String.valueOf(ClientVillageData.getDarkElixir());
+            int darkW = 24 + this.font.width(darkStr);
+            CocUiStyle.drawRoundedBox(g, elRight - darkW, py + 6, darkW, 18, 0xAA21112A, CocUiStyle.OUTLINE_DARK);
+            g.renderItem(ICON_DARK_ELIXIR, elRight - darkW + 2, py + 7);
+            g.drawString(this.font, darkStr, elRight - darkW + 19, py + 11, 0xFFC58BE8, true);
+            elRight -= darkW + 5;
+        }
         String elStr = String.valueOf(ClientVillageData.getElixir());
         int elW = 24 + this.font.width(elStr);
         CocUiStyle.drawRoundedBox(g, elRight - elW, py + 6, elW, 18, 0xAA1F161D, CocUiStyle.OUTLINE_DARK);
@@ -1820,7 +1845,8 @@ public class RtsScreen extends Screen {
             TroopLevelStats st = t.getStats(lv);
             boolean unlocked = maxBarracks >= t.getRequiredBarracksLevel();
             boolean hasRoom = used + qSpace + t.getHousingSpace() <= cap;
-            boolean afford = ClientVillageData.canAfford(0L, st.trainElixirCost());
+            long darkCost = t.getDarkElixirTrainCost();
+            boolean afford = ClientVillageData.canAfford(0L, st.trainElixirCost(), 0L, darkCost);
             boolean canTrain = unlocked && barracksCount > 0 && hasRoom && afford;
 
             Rect cardRect = new Rect(cx, cardY, cardW, cardH);
@@ -1869,7 +1895,9 @@ public class RtsScreen extends Screen {
                         Component.translatable("gui.clashcraft.requires_barracks", t.getRequiredBarracksLevel()),
                         cx + cardW / 2, btn.y + 6, 0xFFFCA5A5);
             } else {
-                Component cost = Component.translatable("gui.clashcraft.cost_elixir", st.trainElixirCost());
+                Component cost = t.isHero()
+                        ? Component.translatable("gui.clashcraft.cost_dark_elixir", darkCost)
+                        : Component.translatable("gui.clashcraft.cost_elixir", st.trainElixirCost());
                 CocUiStyle.drawOutlinedCenteredString(g, this.font, cost, cx + cardW / 2, btn.y + 6,
                         !hasRoom ? 0xFFFCA5A5 : (afford ? 0xFFF5D0FE : 0xFFFF8A8A));
             }

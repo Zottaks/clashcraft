@@ -5,6 +5,8 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -54,6 +56,24 @@ public enum BuildingType {
                     new BuildingLevelStats(3, 3, 600, 0, 18, 6, 0, 0, 330, 1000)
             )
     ),
+    DARK_ELIXIR_DRILL(
+            "dark_elixir_drill",
+            ShopCategory.RESOURCES,
+            5, 5, 6,
+            0xFF5C2674,
+            () -> Items.CRYING_OBSIDIAN,
+            new int[]{0, 0, 0, 0, 1, 1, 2},
+            null,
+            null,
+            List.of(
+                    new BuildingLevelStats(1, 4, 1800, 0, 18, 5, 0, 0, 1, 80, 0, 0, 0, 0, 0, false, 0),
+                    new BuildingLevelStats(2, 4, 2600, 0, 25, 5, 0, 0, 2, 120, 0, 0, 0, 0, 0, false, 0),
+                    new BuildingLevelStats(3, 5, 3900, 0, 34, 6, 0, 0, 3, 180, 0, 0, 0, 0, 0, false, 0),
+                    new BuildingLevelStats(4, 5, 5600, 0, 46, 6, 0, 0, 4, 250, 0, 0, 0, 0, 0, false, 0),
+                    new BuildingLevelStats(5, 6, 7800, 0, 60, 6, 0, 0, 5, 350, 0, 0, 0, 0, 0, false, 0),
+                    new BuildingLevelStats(6, 6, 10500, 0, 75, 6, 0, 0, 6, 500, 0, 0, 0, 0, 0, false, 0)
+            )
+    ),
     GOLD_STORAGE(
             "gold_storage",
             ShopCategory.RESOURCES,
@@ -82,6 +102,24 @@ public enum BuildingType {
                     new BuildingLevelStats(1, 1, 150, 0, 6, 4, 0, 1500, 0, 0),
                     new BuildingLevelStats(2, 2, 400, 0, 12, 5, 0, 3000, 0, 0),
                     new BuildingLevelStats(3, 3, 900, 0, 20, 5, 0, 6000, 0, 0)
+            )
+    ),
+    DARK_ELIXIR_STORAGE(
+            "dark_elixir_storage",
+            ShopCategory.RESOURCES,
+            5, 5, 5,
+            0xFF742C91,
+            () -> Items.SCULK_CATALYST,
+            new int[]{0, 0, 0, 0, 1, 1, 1},
+            null,
+            null,
+            List.of(
+                    new BuildingLevelStats(1, 4, 2000, 0, 20, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 1000L),
+                    new BuildingLevelStats(2, 4, 3200, 0, 28, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 2000L),
+                    new BuildingLevelStats(3, 5, 4800, 0, 38, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 4000L),
+                    new BuildingLevelStats(4, 5, 6800, 0, 50, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 7000L),
+                    new BuildingLevelStats(5, 6, 9200, 0, 65, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 11000L),
+                    new BuildingLevelStats(6, 6, 12500, 0, 82, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 16000L)
             )
     ),
     BUILDER_HUT(
@@ -219,7 +257,7 @@ public enum BuildingType {
             )
     );
 
-    public static final int MAX_LEVEL = 4;
+    public static final int MAX_LEVEL = 6;
 
     private final String id;
     private final ShopCategory category;
@@ -253,10 +291,51 @@ public enum BuildingType {
         this.maxHeight = maxHeight;
         this.accentColor = accentColor;
         this.iconSupplier = iconSupplier;
-        this.maxCountByThLevel = maxCountByThLevel;
+        this.maxCountByThLevel = expandTownHallLimits(maxCountByThLevel);
         this.tieredGoldBuildCosts = tieredGoldBuildCosts;
         this.tieredEmeraldBuildCosts = tieredEmeraldBuildCosts;
-        this.levels = levels;
+        this.levels = extendLevels(id, maxHeight, levels);
+    }
+
+    private static int[] expandTownHallLimits(int[] source) {
+        int[] expanded = Arrays.copyOf(source, 7);
+        int fallback = source.length == 0 ? 0 : source[source.length - 1];
+        for (int i = source.length; i < expanded.length; i++) expanded[i] = fallback;
+        return expanded;
+    }
+
+    private static List<BuildingLevelStats> extendLevels(String id, int maxHeight, List<BuildingLevelStats> source) {
+        List<BuildingLevelStats> expanded = new ArrayList<>(source);
+        while (expanded.size() < 6) {
+            BuildingLevelStats prev = expanded.get(expanded.size() - 1);
+            int level = prev.level() + 1;
+            int reqTh = id.equals("town_hall") ? level - 1 : level;
+            long gold = scaledCost(prev.goldCost(), 1.55);
+            long elixir = scaledCost(prev.elixirCost(), 1.55);
+            if (id.equals("builder_hut") && gold == 0L) gold = 250L * (level - 1);
+            int buildSeconds = Math.max(prev.buildSeconds() + 5, (int) Math.round(prev.buildSeconds() * 1.42));
+            int height = Math.min(maxHeight, prev.height() + (prev.height() < maxHeight ? 1 : 0));
+            expanded.add(new BuildingLevelStats(
+                    level, reqTh, gold, elixir, buildSeconds, height,
+                    scaleInt(prev.goldCapacityBonus(), 1.5), scaleInt(prev.elixirCapacityBonus(), 1.5),
+                    scaleInt(prev.productionPerMinute(), 1.28), scaleInt(prev.internalStorage(), 1.45),
+                    prev.minAttackRange(), prev.attackRange() > 0 ? prev.attackRange() + 0.5 : 0,
+                    prev.attackDamage() > 0 ? (float) (prev.attackDamage() * 1.2) : 0,
+                    prev.attackCooldownTicks() > 12 ? prev.attackCooldownTicks() - 1 : prev.attackCooldownTicks(),
+                    prev.splashRadius() > 0 ? prev.splashRadius() + 0.15 : 0,
+                    prev.targetsAir(), prev.housingCapacity() > 0 ? prev.housingCapacity() + 10 : 0,
+                    Math.round(prev.darkElixirCapacityBonus() * 1.5)
+            ));
+        }
+        return List.copyOf(expanded);
+    }
+
+    private static long scaledCost(long cost, double multiplier) {
+        return cost <= 0 ? 0 : Math.max(cost + 1, Math.round(cost * multiplier));
+    }
+
+    private static int scaleInt(int value, double multiplier) {
+        return value <= 0 ? 0 : Math.max(value + 1, (int) Math.round(value * multiplier));
     }
 
     public String getId() {
@@ -300,11 +379,11 @@ public enum BuildingType {
     }
 
     public boolean isCollector() {
-        return this == GOLD_MINE || this == ELIXIR_COLLECTOR;
+        return this == GOLD_MINE || this == ELIXIR_COLLECTOR || this == DARK_ELIXIR_DRILL;
     }
 
     public boolean isResourceBuilding() {
-        return isCollector() || this == GOLD_STORAGE || this == ELIXIR_STORAGE;
+        return isCollector() || this == GOLD_STORAGE || this == ELIXIR_STORAGE || this == DARK_ELIXIR_STORAGE;
     }
 
     public boolean producesGold() {
@@ -313,6 +392,10 @@ public enum BuildingType {
 
     public boolean producesElixir() {
         return this == ELIXIR_COLLECTOR;
+    }
+
+    public boolean producesDarkElixir() {
+        return this == DARK_ELIXIR_DRILL;
     }
 
     public boolean isBuilderHut() {

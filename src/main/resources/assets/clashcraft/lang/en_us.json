@@ -319,5 +319,16 @@
   "gui.clashcraft.wall.select_all_tip": "Select all Lv. %s walls in your village (%s total)",
   "gui.clashcraft.wall.upgrade_batch": "Upgrade %s walls → Lv. %s",
   "gui.clashcraft.wall.partial_tip": "You can afford %s of %s selected walls",
-  "msg.clashcraft.walls_upgraded": "Upgraded %s walls (→ Lv. %s)"
+  "msg.clashcraft.walls_upgraded": "Upgraded %s walls (→ Lv. %s)",
+  "building.clashcraft.dark_elixir_drill": "Dark Elixir Drill",
+  "building.clashcraft.dark_elixir_drill.desc": "Extracts a scarce, valuable dark essence. Production is slow and only the Dark Elixir Vault can store it.",
+  "building.clashcraft.dark_elixir_storage": "Dark Elixir Vault",
+  "building.clashcraft.dark_elixir_storage.desc": "A reinforced vault that stores rare Dark Elixir for elite troops and heroes.",
+  "troop.clashcraft.barbarian_king": "Barbarian King",
+  "troop.clashcraft.barbarian_king.desc": "A mighty melee hero. Costs 1,200 Dark Elixir to train and stands taller than regular troops.",
+  "troop.clashcraft.archer_queen": "Archer Queen",
+  "troop.clashcraft.archer_queen.desc": "A powerful ranged hero. Costs 1,500 Dark Elixir to train and stands taller than regular troops.",
+  "gui.clashcraft.cost_dark_elixir": "%s Dark Elixir",
+  "msg.clashcraft.collected_dark_elixir": "Collected +%s Dark Elixir.",
+  "msg.clashcraft.collected_all_dark": "Collected: +%s gold, +%s elixir, +%s Dark Elixir."
 }

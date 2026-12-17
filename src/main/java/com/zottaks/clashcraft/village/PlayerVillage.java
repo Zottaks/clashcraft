@@ -25,6 +25,7 @@ public class PlayerVillage {
     private final UUID ownerId;
     private long gold;
     private long elixir;
+    private long darkElixir;
     private long emeralds;
     private int builderCount;
     private long totalGoldCollected;
@@ -105,6 +106,14 @@ public class PlayerVillage {
 
     public void setElixir(long elixir) {
         this.elixir = Math.max(0L, elixir);
+    }
+
+    public long getDarkElixir() {
+        return darkElixir;
+    }
+
+    public void setDarkElixir(long darkElixir) {
+        this.darkElixir = Math.max(0L, Math.min(getDarkElixirCapacity(), darkElixir));
     }
 
     public long getEmeralds() {
@@ -501,22 +510,50 @@ public class PlayerVillage {
         return Math.max(DEFAULT_BASE_CAPACITY, cap);
     }
 
+    public long getDarkElixirCapacity() {
+        long capacity = 0L;
+        for (BuildingInstance building : buildings) {
+            if (building.getLevel() > 0) capacity += building.getCurrentStats().darkElixirCapacityBonus();
+        }
+        return capacity;
+    }
+
+    public long addDarkElixirClamped(long amount) {
+        if (amount <= 0 || getDarkElixirCapacity() <= 0) return 0L;
+        long added = Math.min(amount, Math.max(0L, getDarkElixirCapacity() - darkElixir));
+        darkElixir += added;
+        return added;
+    }
+
+    public void addDarkElixirUncapped(long amount) {
+        darkElixir = Math.max(0L, Math.min(100_000_000L, darkElixir + amount));
+    }
+
     public boolean canAfford(long goldCost, long elixirCost) {
-        return canAfford(goldCost, elixirCost, 0L);
+        return canAfford(goldCost, elixirCost, 0L, 0L);
     }
 
     public boolean canAfford(long goldCost, long elixirCost, long emeraldCost) {
-        return gold >= goldCost && elixir >= elixirCost && emeralds >= emeraldCost;
+        return canAfford(goldCost, elixirCost, emeraldCost, 0L);
+    }
+
+    public boolean canAfford(long goldCost, long elixirCost, long emeraldCost, long darkElixirCost) {
+        return gold >= goldCost && elixir >= elixirCost && emeralds >= emeraldCost && darkElixir >= darkElixirCost;
     }
 
     public void spend(long goldCost, long elixirCost) {
-        spend(goldCost, elixirCost, 0L);
+        spend(goldCost, elixirCost, 0L, 0L);
     }
 
     public void spend(long goldCost, long elixirCost, long emeraldCost) {
+        spend(goldCost, elixirCost, emeraldCost, 0L);
+    }
+
+    public void spend(long goldCost, long elixirCost, long emeraldCost, long darkElixirCost) {
         this.gold = Math.max(0L, this.gold - goldCost);
         this.elixir = Math.max(0L, this.elixir - elixirCost);
         this.emeralds = Math.max(0L, this.emeralds - emeraldCost);
+        this.darkElixir = Math.max(0L, this.darkElixir - darkElixirCost);
     }
 
     public long addGoldClamped(long amount) {
@@ -554,6 +591,7 @@ public class PlayerVillage {
         tag.putUUID("Owner", ownerId);
         tag.putLong("Gold", gold);
         tag.putLong("Elixir", elixir);
+        tag.putLong("DarkElixir", darkElixir);
         tag.putLong("Emeralds", emeralds);
         tag.putInt("Builders", builderCount);
         tag.putLong("TotalGoldCollected", totalGoldCollected);
@@ -626,6 +664,7 @@ public class PlayerVillage {
                 tag.getLong("Emeralds"),
                 Math.max(1, tag.getInt("Builders"))
         );
+        village.darkElixir = Math.max(0L, tag.getLong("DarkElixir"));
         village.totalGoldCollected = Math.max(0L, tag.getLong("TotalGoldCollected"));
         village.totalElixirCollected = Math.max(0L, tag.getLong("TotalElixirCollected"));
         village.totalUpgradesCompleted = Math.max(0, tag.getInt("TotalUpgrades"));
@@ -684,6 +723,8 @@ public class PlayerVillage {
                 village.addBuilding(instance);
             }
         }
+        if (village.getDarkElixirCapacity() <= 0L) village.darkElixir = 0L;
+        else village.darkElixir = Math.min(village.darkElixir, village.getDarkElixirCapacity());
         return village;
     }
 }

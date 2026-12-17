@@ -90,6 +90,16 @@ public enum TroopType {
                     new TroopLevelStats(3, 2, 54.0F, 20.0F, 220L, 1300L, 26),
                     new TroopLevelStats(4, 3, 68.0F, 26.0F, 280L, 2300L, 36)
             )
+    ),
+    BARBARIAN_KING(
+            "barbarian_king", 5, 20, 45, 0.25, 2.4, 26, false, 1.22F, 0xFFD6A23A,
+            () -> Items.GOLDEN_SWORD,
+            List.of(new TroopLevelStats(1, 0, 520.0F, 42.0F, 0L, 0L, 0))
+    ),
+    ARCHER_QUEEN(
+            "archer_queen", 6, 18, 45, 0.27, 10.0, 24, true, 1.18F, 0xFFD35B9A,
+            () -> Items.CROSSBOW,
+            List.of(new TroopLevelStats(1, 0, 390.0F, 38.0F, 0L, 0L, 0))
     );
 
     private final String id;
@@ -143,6 +153,14 @@ public enum TroopType {
 
     public int getHousingSpace() {
         return housingSpace;
+    }
+
+    public boolean isHero() {
+        return this == BARBARIAN_KING || this == ARCHER_QUEEN;
+    }
+
+    public long getDarkElixirTrainCost() {
+        return this == BARBARIAN_KING ? 1200L : (this == ARCHER_QUEEN ? 1500L : 0L);
     }
 
     public int getBaseTrainSeconds() {

@@ -319,5 +319,16 @@
   "gui.clashcraft.wall.select_all_tip": "Выбрать все стены %s ур. в деревне (%s шт.)",
   "gui.clashcraft.wall.upgrade_batch": "Улучшить %s стен → Ур. %s",
   "gui.clashcraft.wall.partial_tip": "Ресурсов хватает на %s из %s выбранных стен",
-  "msg.clashcraft.walls_upgraded": "Улучшено стен: %s (→ Ур. %s)"
+  "msg.clashcraft.walls_upgraded": "Улучшено стен: %s (→ Ур. %s)",
+  "building.clashcraft.dark_elixir_drill": "Буровая скважина тёмного эликсира",
+  "building.clashcraft.dark_elixir_drill.desc": "Медленно добывает редкий и ценный тёмный эликсир. Для хранения требуется хранилище тёмного эликсира.",
+  "building.clashcraft.dark_elixir_storage": "Хранилище тёмного эликсира",
+  "building.clashcraft.dark_elixir_storage.desc": "Укреплённое хранилище редкого тёмного эликсира для элитных войск и героев.",
+  "troop.clashcraft.barbarian_king": "Король варваров",
+  "troop.clashcraft.barbarian_king.desc": "Могучий герой ближнего боя. Обучение стоит 1200 единиц тёмного эликсира; он крупнее обычных войск.",
+  "troop.clashcraft.archer_queen": "Королева лучниц",
+  "troop.clashcraft.archer_queen.desc": "Сильный герой дальнего боя. Обучение стоит 1500 единиц тёмного эликсира; она крупнее обычных войск.",
+  "gui.clashcraft.cost_dark_elixir": "%s тёмного эликсира",
+  "msg.clashcraft.collected_dark_elixir": "Собрано тёмного эликсира: +%s.",
+  "msg.clashcraft.collected_all_dark": "Собрано: золота +%s, эликсира +%s, тёмного эликсира +%s."
 }

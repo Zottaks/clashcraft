@@ -36,10 +36,10 @@ public final class BattleBuilding {
 
     public static int getDefaultMaxHp(BuildingType type, int level) {
         int lv = Math.max(1, Math.min(level, type.getMaxLevel()));
-        return switch (type) {
+        int baseHp = switch (type) {
             case TOWN_HALL -> switch (lv) { case 1 -> 390; case 2 -> 590; default -> 840; };
-            case GOLD_STORAGE, ELIXIR_STORAGE -> switch (lv) { case 1 -> 190; case 2 -> 275; default -> 375; };
-            case GOLD_MINE, ELIXIR_COLLECTOR -> switch (lv) { case 1 -> 130; case 2 -> 190; default -> 260; };
+            case GOLD_STORAGE, ELIXIR_STORAGE, DARK_ELIXIR_STORAGE -> switch (lv) { case 1 -> 190; case 2 -> 275; default -> 375; };
+            case GOLD_MINE, ELIXIR_COLLECTOR, DARK_ELIXIR_DRILL -> switch (lv) { case 1 -> 130; case 2 -> 190; default -> 260; };
             case BARRACKS -> switch (lv) { case 1 -> 145; case 2 -> 195; case 3 -> 255; default -> 320; };
             case ARMY_CAMP -> switch (lv) { case 1 -> 125; case 2 -> 175; default -> 230; };
             case LABORATORY -> switch (lv) { case 1 -> 200; case 2 -> 270; default -> 350; };
@@ -50,6 +50,7 @@ public final class BattleBuilding {
             case WIZARD_TOWER -> switch (lv) { case 1 -> 180; case 2 -> 250; default -> 330; };
             case MORTAR -> switch (lv) { case 1 -> 170; case 2 -> 240; default -> 320; };
         };
+        return lv <= 3 ? baseHp : (int) Math.round(baseHp * Math.pow(1.24, lv - 3));
     }
 
     public UUID getId() {
@@ -215,7 +216,9 @@ public final class BattleBuilding {
                 || type == BuildingType.GOLD_MINE
                 || type == BuildingType.ELIXIR_COLLECTOR
                 || type == BuildingType.GOLD_STORAGE
-                || type == BuildingType.ELIXIR_STORAGE;
+                || type == BuildingType.ELIXIR_STORAGE
+                || type == BuildingType.DARK_ELIXIR_DRILL
+                || type == BuildingType.DARK_ELIXIR_STORAGE;
     }
 
     public void writeToBuf(FriendlyByteBuf buf) {

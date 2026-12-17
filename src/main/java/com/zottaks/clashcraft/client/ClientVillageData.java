@@ -28,9 +28,11 @@ public final class ClientVillageData {
     private static String homeDimensionId = "minecraft:overworld";
     private static long gold;
     private static long elixir;
+    private static long darkElixir;
     private static long emeralds;
     private static long goldCapacity = 1000L;
     private static long elixirCapacity = 1000L;
+    private static long darkElixirCapacity;
     private static int buildersTotal = 2;
     private static int buildersBusy = 0;
     private static long syncedServerTick = 0L;
@@ -73,9 +75,11 @@ public final class ClientVillageData {
         homeDimensionId = payload.homeDimensionId() != null ? payload.homeDimensionId() : "minecraft:overworld";
         gold = payload.gold();
         elixir = payload.elixir();
+        darkElixir = payload.darkElixir();
         emeralds = payload.emeralds();
         goldCapacity = Math.max(1L, payload.goldCapacity());
         elixirCapacity = Math.max(1L, payload.elixirCapacity());
+        darkElixirCapacity = Math.max(0L, payload.darkElixirCapacity());
         buildersTotal = Math.max(1, payload.buildersTotal());
         buildersBusy = Math.max(0, payload.buildersBusy());
         syncedServerTick = payload.serverGameTime();
@@ -112,9 +116,11 @@ public final class ClientVillageData {
     public static void clear() {
         gold = 0;
         elixir = 0;
+        darkElixir = 0;
         emeralds = 0;
         goldCapacity = 1000L;
         elixirCapacity = 1000L;
+        darkElixirCapacity = 0L;
         buildersTotal = 1;
         buildersBusy = 0;
         syncedServerTick = 0L;
@@ -222,6 +228,14 @@ public final class ClientVillageData {
 
     public static long getElixir() {
         return elixir;
+    }
+
+    public static long getDarkElixir() {
+        return darkElixir;
+    }
+
+    public static long getDarkElixirCapacity() {
+        return darkElixirCapacity;
     }
 
     public static long getEmeralds() {
@@ -363,7 +377,11 @@ public final class ClientVillageData {
     }
 
     public static boolean canAfford(long goldCost, long elixirCost, long emeraldCost) {
-        return gold >= goldCost && elixir >= elixirCost && emeralds >= emeraldCost;
+        return canAfford(goldCost, elixirCost, emeraldCost, 0L);
+    }
+
+    public static boolean canAfford(long goldCost, long elixirCost, long emeraldCost, long darkElixirCost) {
+        return gold >= goldCost && elixir >= elixirCost && emeralds >= emeraldCost && darkElixir >= darkElixirCost;
     }
 
     public static int getTotalCollectable() {

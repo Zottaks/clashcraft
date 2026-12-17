@@ -18,9 +18,11 @@ public record SyncVillagePayload(
         String homeDimensionId,
         long gold,
         long elixir,
+        long darkElixir,
         long emeralds,
         long goldCapacity,
         long elixirCapacity,
+        long darkElixirCapacity,
         int buildersTotal,
         int buildersBusy,
         long serverGameTime,
@@ -56,9 +58,11 @@ public record SyncVillagePayload(
         buf.writeUtf(msg.homeDimensionId != null ? msg.homeDimensionId : "minecraft:overworld", 128);
         buf.writeVarLong(msg.gold);
         buf.writeVarLong(msg.elixir);
+        buf.writeVarLong(msg.darkElixir);
         buf.writeVarLong(msg.emeralds);
         buf.writeVarLong(msg.goldCapacity);
         buf.writeVarLong(msg.elixirCapacity);
+        buf.writeVarLong(msg.darkElixirCapacity);
         buf.writeVarInt(msg.buildersTotal);
         buf.writeVarInt(msg.buildersBusy);
         buf.writeVarLong(msg.serverGameTime);
@@ -100,9 +104,11 @@ public record SyncVillagePayload(
         String homeDim = buf.readUtf(128);
         long gold = buf.readVarLong();
         long elixir = buf.readVarLong();
+        long darkElixir = buf.readVarLong();
         long emeralds = buf.readVarLong();
         long goldCap = buf.readVarLong();
         long elixirCap = buf.readVarLong();
+        long darkElixirCap = buf.readVarLong();
         int buildersTotal = buf.readVarInt();
         int buildersBusy = buf.readVarInt();
         long serverGameTime = buf.readVarLong();
@@ -148,7 +154,7 @@ public record SyncVillagePayload(
 
         return new SyncVillagePayload(
                 homeDim,
-                gold, elixir, emeralds, goldCap, elixirCap,
+                gold, elixir, darkElixir, emeralds, goldCap, elixirCap, darkElixirCap,
                 buildersTotal, buildersBusy, serverGameTime,
                 totalGold, totalElixir, totalUpgrades, totalKills, totalTrained,
                 totalWins, totalStars,

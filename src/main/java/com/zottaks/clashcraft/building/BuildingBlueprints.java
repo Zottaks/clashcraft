@@ -17,7 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Procedural Clash of Clans-style block blueprints for all 13 buildings, plus construction scaffolding.
+ * Procedural Clash of Clans-style block blueprints for all buildings, plus construction scaffolding.
  *
  * <p>Designed around a gradual, long-runway material ladder so many future levels (Lv 5–12+) can
  * escalate cleanly while every building keeps its classic Clash of Clans silhouette from Lv 1:
@@ -76,6 +76,10 @@ public final class BuildingBlueprints {
 
         public int getSizeZ() {
             return sizeZ;
+        }
+
+        public int getMaxY() {
+            return maxY;
         }
 
         public void set(int x, int y, int z, Block block) {
@@ -191,12 +195,14 @@ public final class BuildingBlueprints {
 
     public static Canvas build(BuildingType type, int level) {
         int clamped = Math.max(1, Math.min(level, type.getMaxLevel()));
-        return switch (type) {
+        Canvas canvas = switch (type) {
             case TOWN_HALL -> buildTownHall(clamped);
             case GOLD_MINE -> buildGoldMine(clamped);
             case ELIXIR_COLLECTOR -> buildElixirCollector(clamped);
+            case DARK_ELIXIR_DRILL -> buildDarkElixirDrill(clamped);
             case GOLD_STORAGE -> buildGoldStorage(clamped);
             case ELIXIR_STORAGE -> buildElixirStorage(clamped);
+            case DARK_ELIXIR_STORAGE -> buildDarkElixirStorage(clamped);
             case BUILDER_HUT -> buildBuilderHut();
             case BARRACKS -> buildBarracks(clamped);
             case ARMY_CAMP -> buildArmyCamp(clamped);
@@ -207,6 +213,31 @@ public final class BuildingBlueprints {
             case WIZARD_TOWER -> buildWizardTower(clamped);
             case MORTAR -> buildMortar(clamped);
         };
+        if (clamped >= 4) addHighLevelCrest(canvas, type, clamped);
+        return canvas;
+    }
+
+    private static void addHighLevelCrest(Canvas canvas, BuildingType type, int level) {
+        Block crest = switch (level) {
+            case 4 -> Blocks.CUT_COPPER;
+            case 5 -> Blocks.GOLD_BLOCK;
+            default -> Blocks.DIAMOND_BLOCK;
+        };
+        if (type.isWall()) {
+            canvas.set(0, 0, 0, crest);
+            return;
+        }
+        int x = canvas.getSizeX() / 2;
+        int z = canvas.getSizeZ() / 2;
+        int y = Math.min(canvas.getMaxY() - 1, Math.max(1, type.getStats(level).height() - 1));
+        canvas.set(x, y, z, crest);
+        if (canvas.getSizeX() >= 3 && canvas.getSizeZ() >= 3) {
+            Block trim = level >= 6 ? Blocks.EMERALD_BLOCK : (level == 5 ? Blocks.GOLD_BLOCK : Blocks.COPPER_BLOCK);
+            canvas.set(Math.max(0, x - 1), 0, z, trim);
+            canvas.set(Math.min(canvas.getSizeX() - 1, x + 1), 0, z, trim);
+            canvas.set(x, 0, Math.max(0, z - 1), trim);
+            canvas.set(x, 0, Math.min(canvas.getSizeZ() - 1, z + 1), trim);
+        }
     }
 
     public static Canvas buildScaffolding(BuildingType type, int currentLevel, int targetLevel) {
@@ -495,6 +526,31 @@ public final class BuildingBlueprints {
     }
 
     // =========================================================================
+    // Dark Elixir Drill — deep-slate bore with a sealed violet reservoir.
+    // =========================================================================
+    private static Canvas buildDarkElixirDrill(int level) {
+        Canvas c = new Canvas(5, 7, 5);
+        Block tank = level >= 5 ? Blocks.CRYING_OBSIDIAN : Blocks.PURPLE_STAINED_GLASS;
+        Block frame = level >= 4 ? Blocks.POLISHED_BLACKSTONE_BRICKS : Blocks.DEEPSLATE_BRICKS;
+        c.fill(0, 0, 0, 4, 0, 4, Blocks.BLACKSTONE);
+        c.fill(1, 0, 1, 3, 0, 3, Blocks.DEEPSLATE_TILES);
+        c.corners(0, 1, 0, 4, 2, 4, frame);
+        c.walls(0, 1, 0, 4, 1, 4, frame);
+        c.fill(1, 1, 1, 3, 3, 3, tank);
+        c.clearBox(1, 1, 1, 3, 2, 3);
+        c.fill(1, 1, 1, 3, 1, 3, Blocks.CRYING_OBSIDIAN);
+        c.fill(1, 2, 1, 3, 2, 3, Blocks.PURPLE_STAINED_GLASS);
+        c.set(2, 3, 2, Blocks.AMETHYST_BLOCK);
+        c.set(2, 4, 2, Blocks.CHAIN);
+        c.set(2, 5, 2, Blocks.CRYING_OBSIDIAN);
+        c.set(1, 4, 2, Blocks.DEEPSLATE_TILE_STAIRS);
+        c.set(3, 4, 2, Blocks.DEEPSLATE_TILE_STAIRS);
+        c.set(0, 2, 2, Blocks.SOUL_LANTERN);
+        c.set(4, 2, 2, Blocks.SOUL_LANTERN);
+        return c;
+    }
+
+    // =========================================================================
     // 4. GOLD STORAGE (5x5) — open wooden tub heaped with raw gold
     // =========================================================================
     private static Canvas buildGoldStorage(int level) {
@@ -550,6 +606,24 @@ public final class BuildingBlueprints {
     // =========================================================================
     // 5. ELIXIR STORAGE (5x5) — rounded glass tank of purple/pink elixir
     // =========================================================================
+    private static Canvas buildDarkElixirStorage(int level) {
+        Canvas c = new Canvas(5, 6, 5);
+        Block frame = level >= 5 ? Blocks.CRYING_OBSIDIAN : Blocks.POLISHED_BLACKSTONE_BRICKS;
+        Block glass = level >= 4 ? Blocks.PURPLE_STAINED_GLASS : Blocks.TINTED_GLASS;
+        c.fill(0, 0, 0, 4, 0, 4, Blocks.BLACKSTONE);
+        c.fill(1, 0, 1, 3, 0, 3, Blocks.DEEPSLATE_TILES);
+        c.walls(0, 1, 0, 4, 3, 4, frame);
+        c.corners(1, 1, 1, 3, 3, 3, glass);
+        c.clearBox(1, 1, 1, 3, 2, 3);
+        c.fill(1, 1, 1, 3, 1, 3, Blocks.CRYING_OBSIDIAN);
+        c.fill(1, 2, 1, 3, 2, 3, glass);
+        c.set(2, 3, 2, Blocks.SCULK_CATALYST);
+        c.slab(2, 4, 2, Blocks.POLISHED_BLACKSTONE_SLAB, SlabType.BOTTOM);
+        c.set(0, 3, 2, Blocks.SOUL_LANTERN);
+        c.set(4, 3, 2, Blocks.SOUL_LANTERN);
+        return c;
+    }
+
     private static Canvas buildElixirStorage(int level) {
         Canvas c = new Canvas(5, 6, 5);
         if (level == 1) {

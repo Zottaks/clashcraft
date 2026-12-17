@@ -123,12 +123,13 @@ public final class ArmyService {
             return;
         }
         long cost = troop.getStats(village.getTroopLevel(troop)).trainElixirCost();
-        if (!village.canAfford(0L, cost)) {
+        long darkCost = troop.getDarkElixirTrainCost();
+        if (!village.canAfford(0L, cost, 0L, darkCost)) {
             VillageService.sendFeedback(player, "msg.clashcraft.err.no_resources", true);
             return;
         }
 
-        village.spend(0L, cost);
+        village.spend(0L, cost, 0L, darkCost);
         List<TroopType> queue = village.getMutableTrainingQueue();
         boolean wasEmpty = queue.isEmpty();
         queue.add(troop);
@@ -159,7 +160,8 @@ public final class ArmyService {
 
         queue.remove(idx);
         long refund = troop.getStats(village.getTroopLevel(troop)).trainElixirCost();
-        village.addElixirClamped(refund);
+        if (troop.isHero()) village.addDarkElixirClamped(troop.getDarkElixirTrainCost());
+        else village.addElixirClamped(refund);
         if (idx == 0) {
             if (!queue.isEmpty() && village.getCompletedBarracksCount() > 0) {
                 long now = level.getGameTime();

@@ -17,8 +17,32 @@ public record BuildingLevelStats(
         int attackCooldownTicks,
         double splashRadius,
         boolean targetsAir,
-        int housingCapacity
+        int housingCapacity,
+        long darkElixirCapacityBonus
 ) {
+    public BuildingLevelStats(
+            int level,
+            int requiredTownHallLevel,
+            long goldCost,
+            long elixirCost,
+            int buildSeconds,
+            int height,
+            int goldCapacityBonus,
+            int elixirCapacityBonus,
+            int productionPerMinute,
+            int internalStorage,
+            double minAttackRange,
+            double attackRange,
+            float attackDamage,
+            int attackCooldownTicks,
+            double splashRadius,
+            boolean targetsAir,
+            int housingCapacity
+    ) {
+        this(level, requiredTownHallLevel, goldCost, elixirCost, buildSeconds, height, goldCapacityBonus,
+                elixirCapacityBonus, productionPerMinute, internalStorage, minAttackRange, attackRange,
+                attackDamage, attackCooldownTicks, splashRadius, targetsAir, housingCapacity, 0L);
+    }
     public BuildingLevelStats(
             int level,
             int requiredTownHallLevel,
