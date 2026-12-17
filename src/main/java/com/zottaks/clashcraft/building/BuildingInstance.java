@@ -21,6 +21,7 @@ public class BuildingInstance {
     private long taskStartTick;
     private long taskEndTick;
     private double storedResource;
+    private int rotation;
 
     public BuildingInstance(
             UUID id,
@@ -58,6 +59,15 @@ public class BuildingInstance {
 
     public BlockPos getOrigin() {
         return origin;
+    }
+
+    /** Quarter-turn clockwise orientation; used by the square cannon blueprint. */
+    public int getRotation() {
+        return rotation & 3;
+    }
+
+    public void setRotation(int rotation) {
+        this.rotation = Math.floorMod(rotation, 4);
     }
 
     public int getLevel() {
@@ -209,6 +219,7 @@ public class BuildingInstance {
         tag.putLong("TaskStart", taskStartTick);
         tag.putLong("TaskEnd", taskEndTick);
         tag.putDouble("Stored", storedResource);
+        tag.putInt("Rotation", getRotation());
         return tag;
     }
 
@@ -227,7 +238,7 @@ public class BuildingInstance {
             taskStart = 0L;
             taskEnd = 0L;
         }
-        return new BuildingInstance(
+        BuildingInstance loaded = new BuildingInstance(
                 tag.getUUID("Id"),
                 tag.getUUID("Owner"),
                 type,
@@ -238,6 +249,8 @@ public class BuildingInstance {
                 taskEnd,
                 tag.getDouble("Stored")
         );
+        loaded.setRotation(tag.getInt("Rotation"));
+        return loaded;
     }
 
     public void writeToBuf(FriendlyByteBuf buf) {
@@ -250,6 +263,7 @@ public class BuildingInstance {
         buf.writeVarLong(taskStartTick);
         buf.writeVarLong(taskEndTick);
         buf.writeDouble(storedResource);
+        buf.writeVarInt(getRotation());
     }
 
     public static BuildingInstance readFromBuf(FriendlyByteBuf buf) {
@@ -265,6 +279,8 @@ public class BuildingInstance {
         long taskStart = buf.readVarLong();
         long taskEnd = buf.readVarLong();
         double stored = buf.readDouble();
-        return new BuildingInstance(id, ownerId, type, origin, level, targetLevel, taskStart, taskEnd, stored);
+        BuildingInstance building = new BuildingInstance(id, ownerId, type, origin, level, targetLevel, taskStart, taskEnd, stored);
+        building.setRotation(buf.readVarInt());
+        return building;
     }
 }

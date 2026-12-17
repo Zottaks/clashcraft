@@ -169,10 +169,10 @@ public final class VillageEvents {
             event.setCanceled(true);
             return;
         }
-        if (!ClashCraftConfig.COMMON.protectBuildings.get()) {
-            return;
-        }
-        if (VillageSavedData.get(serverLevel).isProtected(event.getPos())) {
+        VillageSavedData data = VillageSavedData.get(serverLevel);
+        boolean protectedBlock = VillageTerritory.isBaseSkinProtectedBlock(data, event.getPos())
+                || (ClashCraftConfig.COMMON.protectBuildings.get() && data.isProtected(event.getPos()));
+        if (protectedBlock) {
             event.setCanceled(true);
             if (event.getPlayer() instanceof ServerPlayer player) {
                 player.displayClientMessage(Component.translatable("msg.clashcraft.protected"), true);
@@ -190,10 +190,10 @@ public final class VillageEvents {
             event.setCanceled(true);
             return;
         }
-        if (!ClashCraftConfig.COMMON.protectBuildings.get()) {
-            return;
-        }
-        if (VillageSavedData.get(serverLevel).isProtected(event.getPos())) {
+        VillageSavedData data = VillageSavedData.get(serverLevel);
+        boolean protectedBlock = VillageTerritory.isBaseSkinProtectedBlock(data, event.getPos())
+                || (ClashCraftConfig.COMMON.protectBuildings.get() && data.isProtected(event.getPos()));
+        if (protectedBlock) {
             event.setCanceled(true);
             if (event.getEntity() instanceof ServerPlayer player) {
                 player.displayClientMessage(Component.translatable("msg.clashcraft.protected"), true);
@@ -210,10 +210,9 @@ public final class VillageEvents {
             event.getAffectedBlocks().clear();
             return;
         }
-        if (!ClashCraftConfig.COMMON.protectBuildings.get()) {
-            return;
-        }
         VillageSavedData data = VillageSavedData.get(serverLevel);
-        event.getAffectedBlocks().removeIf(data::isProtected);
+        boolean protectBuildings = ClashCraftConfig.COMMON.protectBuildings.get();
+        event.getAffectedBlocks().removeIf(pos -> VillageTerritory.isBaseSkinProtectedBlock(data, pos)
+                || (protectBuildings && data.isProtected(pos)));
     }
 }

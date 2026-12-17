@@ -15,6 +15,7 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
@@ -113,7 +114,7 @@ public final class BuildingBuilder {
                 building.getLevel(),
                 building.getTargetLevel()
         );
-        applyCanvas(level, building.getOrigin(), canvas);
+        applyCanvas(level, building.getOrigin(), canvas, building.getType() == BuildingType.CANNON ? building.getRotation() : 0);
         spawnParticlesAndSound(level, building, false);
     }
 
@@ -190,7 +191,7 @@ public final class BuildingBuilder {
             );
         } else {
             BuildingBlueprints.Canvas canvas = BuildingBlueprints.build(building.getType(), building.getLevel());
-            applyCanvas(level, building.getOrigin(), canvas);
+            applyCanvas(level, building.getOrigin(), canvas, building.getType() == BuildingType.CANNON ? building.getRotation() : 0);
         }
         if (building.getType().isWall()) {
             updateAdjacentWalls(level, building.getOrigin(), building.getType());
@@ -277,24 +278,40 @@ public final class BuildingBuilder {
     }
 
     private static void applyCanvas(ServerLevel level, BlockPos origin, BuildingBlueprints.Canvas canvas) {
+        applyCanvas(level, origin, canvas, 0);
+    }
+
+    /** Rotates every block state and cell inside a square footprint; never spills beyond the footprint. */
+    private static void applyCanvas(ServerLevel level, BlockPos origin, BuildingBlueprints.Canvas canvas, int quarterTurns) {
+        int turns = canvas.getSizeX() == canvas.getSizeZ() ? Math.floorMod(quarterTurns, 4) : 0;
         for (Map.Entry<Long, BlockState> entry : canvas.getBlocks().entrySet()) {
             long key = entry.getKey();
-            BlockPos pos = origin.offset(
-                    BuildingBlueprints.Canvas.unpackX(key),
-                    BuildingBlueprints.Canvas.unpackY(key),
-                    BuildingBlueprints.Canvas.unpackZ(key)
-            );
+            int x = BuildingBlueprints.Canvas.unpackX(key);
+            int y = BuildingBlueprints.Canvas.unpackY(key);
+            int z = BuildingBlueprints.Canvas.unpackZ(key);
+            BlockState state = entry.getValue();
+            for (int i = 0; i < turns; i++) {
+                int nextX = canvas.getSizeX() - 1 - z;
+                z = x;
+                x = nextX;
+                state = state.rotate(Rotation.CLOCKWISE_90);
+            }
+            BlockPos pos = origin.offset(x, y, z);
             level.removeBlockEntity(pos);
-            level.setBlock(pos, entry.getValue(), SILENT_SET_FLAGS);
+            level.setBlock(pos, state, SILENT_SET_FLAGS);
         }
         // Update neighbor-dependent shapes (stairs, fences, walls, glass panes, rails) without dropping items
         for (Map.Entry<Long, BlockState> entry : canvas.getBlocks().entrySet()) {
             long key = entry.getKey();
-            BlockPos pos = origin.offset(
-                    BuildingBlueprints.Canvas.unpackX(key),
-                    BuildingBlueprints.Canvas.unpackY(key),
-                    BuildingBlueprints.Canvas.unpackZ(key)
-            );
+            int x = BuildingBlueprints.Canvas.unpackX(key);
+            int y = BuildingBlueprints.Canvas.unpackY(key);
+            int z = BuildingBlueprints.Canvas.unpackZ(key);
+            for (int i = 0; i < turns; i++) {
+                int nextX = canvas.getSizeX() - 1 - z;
+                z = x;
+                x = nextX;
+            }
+            BlockPos pos = origin.offset(x, y, z);
             BlockState current = level.getBlockState(pos);
             BlockState updated = Block.updateFromNeighbourShapes(current, level, pos);
             if (!updated.isAir() && updated != current) {

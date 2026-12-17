@@ -89,6 +89,23 @@ public final class VillageTerritory {
                 && origin.getZ() + type.getSizeZ() - 1 <= maxZ;
     }
 
+    /** Returns whether a block belongs to a village's protected base tiles or themed perimeter. */
+    public static boolean isBaseSkinProtectedBlock(VillageSavedData data, BlockPos pos) {
+        if (data == null || pos == null) return false;
+        for (PlayerVillage village : data.getAllVillages()) {
+            BuildingInstance townHall = village.getTownHall();
+            if (townHall == null) continue;
+            int dx = Math.abs(pos.getX() - centerX(townHall));
+            int dz = Math.abs(pos.getZ() - centerZ(townHall));
+            int edge = BUILD_HALF + 1;
+            int cheb = Math.max(dx, dz);
+            int floorY = townHall.getOrigin().getY();
+            if (dx <= BUILD_HALF && dz <= BUILD_HALF && pos.getY() == floorY) return true;
+            if (cheb == edge && pos.getY() >= floorY && pos.getY() <= floorY + 2) return true;
+        }
+        return false;
+    }
+
     public static double borderChebyshevDistance(double centerX, double centerZ, double x, double z) {
         return Math.max(Math.abs(x - centerX), Math.abs(z - centerZ));
     }
@@ -431,25 +448,59 @@ public final class VillageTerritory {
         }
     }
 
-    /** Restyles only the village floor and gray perimeter, leaving buildings and surrounding terrain intact. */
+    /** Restyles the village tiles, perimeter, and generated outer scenery without touching buildings. */
     public static void applyBaseSkin(ServerLevel level, BuildingInstance townHall, VillageSavedData data, BaseSkin skin) {
         if (townHall == null || skin == null) return;
         int cx = centerX(townHall);
         int cy = townHall.getOrigin().getY();
         int cz = centerZ(townHall);
         int b = BUILD_HALF + 1;
-        for (int dx = -b; dx <= b; dx++) {
-            for (int dz = -b; dz <= b; dz++) {
+        for (int dx = -BORDER_HALF; dx <= BORDER_HALF; dx++) {
+            for (int dz = -BORDER_HALF; dz <= BORDER_HALF; dz++) {
                 int cheb = Math.max(Math.abs(dx), Math.abs(dz));
                 int x = cx + dx;
                 int z = cz + dz;
-                BlockPos floor = new BlockPos(x, cy, z);
                 if (!level.hasChunk(x >> 4, z >> 4) || isColumnProtected(data, x, cy, z)) continue;
-                BlockState state = cheb <= BUILD_HALF
-                        ? skin.cell(x, z)
-                        : skin.getBorderFloor().defaultBlockState();
-                level.removeBlockEntity(floor);
-                level.setBlock(floor, state, FLAGS);
+                BlockPos floor = new BlockPos(x, cy, z);
+                if (cheb <= BUILD_HALF) {
+                    level.setBlock(floor, skin.cell(x, z), FLAGS);
+                } else if (cheb == b) {
+                    level.setBlock(floor, skin.getBorderFloor().defaultBlockState(), FLAGS);
+                } else {
+                    BlockState ground = switch (skin) {
+                        case CLASSIC -> Blocks.GRASS_BLOCK.defaultBlockState();
+                        case DESERT -> Blocks.SAND.defaultBlockState();
+                        case FROST -> Blocks.SNOW_BLOCK.defaultBlockState();
+                        case VOLCANIC -> Blocks.BASALT.defaultBlockState();
+                    };
+                    level.setBlock(floor, ground, FLAGS);
+                }
+
+                // Re-skin the generated pine canopy in place; changing winter/desert/volcanic themes
+                // must not leave green spruce silhouettes around the base.
+                if (cheb >= BUILD_HALF + 3) {
+                    for (int y = cy + 1; y <= cy + 12; y++) {
+                        BlockPos decorPos = new BlockPos(x, y, z);
+                        Block block = level.getBlockState(decorPos).getBlock();
+                        BlockState replacement = null;
+                        boolean foliage = block == Blocks.SPRUCE_LEAVES || block == Blocks.SNOW_BLOCK
+                                || block == Blocks.SAND || block == Blocks.SMOOTH_SANDSTONE || block == Blocks.BLACKSTONE;
+                        boolean generatedScenery = block == Blocks.SPRUCE_LOG || block == Blocks.SPRUCE_LEAVES
+                                || block == Blocks.SANDSTONE || block == Blocks.SMOOTH_SANDSTONE || block == Blocks.SAND
+                                || block == Blocks.PACKED_ICE || block == Blocks.SNOW_BLOCK || block == Blocks.BASALT || block == Blocks.BLACKSTONE;
+                        if (generatedScenery) {
+                            replacement = switch (skin) {
+                                case CLASSIC -> foliage
+                                        ? Blocks.SPRUCE_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true)
+                                        : Blocks.SPRUCE_LOG.defaultBlockState();
+                                case DESERT -> (foliage ? Blocks.SMOOTH_SANDSTONE : Blocks.SANDSTONE).defaultBlockState();
+                                case FROST -> (foliage ? Blocks.SNOW_BLOCK : Blocks.PACKED_ICE).defaultBlockState();
+                                case VOLCANIC -> (foliage ? Blocks.BLACKSTONE : Blocks.BASALT).defaultBlockState();
+                            };
+                        }
+                        if (replacement != null) level.setBlock(decorPos, replacement, FLAGS);
+                    }
+                }
             }
         }
         for (int sx : new int[]{-b, b}) {

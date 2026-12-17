@@ -2,9 +2,7 @@ package com.zottaks.clashcraft.entity;
 
 import com.zottaks.clashcraft.army.TroopLevelStats;
 import com.zottaks.clashcraft.army.TroopType;
-import com.zottaks.clashcraft.village.PlayerVillage;
 import com.zottaks.clashcraft.village.VillageFx;
-import com.zottaks.clashcraft.village.VillageSavedData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -20,7 +18,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -29,7 +26,6 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
-import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -48,7 +44,7 @@ import java.util.UUID;
 /**
  * Friendly trained Clash of Clans troop stationed around an Army Camp campfire.
  * Troops equip progressively better gear as they are upgraded in the Laboratory and
- * rally out to defend the village when hostile mobs or raid waves approach.
+ * stand guard by their home camp while waiting to be deployed into a battle.
  */
 public class AlliedTroopEntity extends PathfinderMob {
     private static final EntityDataAccessor<Integer> DATA_TROOP_TYPE =
@@ -237,8 +233,7 @@ public class AlliedTroopEntity extends PathfinderMob {
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
         this.goalSelector.addGoal(1, new AttackEnemyBaseGoal(this));
-        this.goalSelector.addGoal(2, new DefendCampGoal(this));
-        this.goalSelector.addGoal(3, new GuardCampGoal(this));
+        this.goalSelector.addGoal(2, new GuardCampGoal(this));
         this.goalSelector.addGoal(6, new RandomLookAroundGoal(this));
     }
 
@@ -323,146 +318,6 @@ public class AlliedTroopEntity extends PathfinderMob {
             this.homeZ = tag.getDouble("HZ");
         }
         applyStatsAndGear();
-    }
-
-    private static final class DefendCampGoal extends Goal {
-        private final AlliedTroopEntity troop;
-        private LivingEntity target;
-        private int scanCooldown;
-        private int attackCooldown;
-        private int repathCooldown;
-
-        private DefendCampGoal(AlliedTroopEntity troop) {
-            this.troop = troop;
-            this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
-        }
-
-        @Override
-        public boolean canUse() {
-            if (troop.isBattleAttacker()) return false;
-            if (!(troop.level() instanceof ServerLevel sl)) return false;
-            if (--scanCooldown > 0) return false;
-            scanCooldown = 12;
-            double cx = troop.hasHome ? troop.homeX : troop.getX();
-            double cy = troop.hasHome ? troop.homeY : troop.getY();
-            double cz = troop.hasHome ? troop.homeZ : troop.getZ();
-            double radius = 26.0;
-            AABB box = new AABB(cx - radius, cy - 10, cz - radius, cx + radius, cy + 14, cz + radius);
-            List<LivingEntity> enemies = sl.getEntitiesOfClass(LivingEntity.class, box,
-                    e -> e.isAlive() && !e.isRemoved() && e instanceof Enemy && !(e instanceof Player));
-            if (enemies.isEmpty()) return false;
-            enemies.sort(Comparator.comparingDouble(e -> e.distanceToSqr(troop)));
-            this.target = enemies.get(0);
-            return true;
-        }
-
-        @Override
-        public boolean canContinueToUse() {
-            if (target == null || !target.isAlive() || target.isRemoved()) return false;
-            if (troop.hasHome && target.distanceToSqr(troop.homeX, troop.homeY, troop.homeZ) > 34.0 * 34.0) {
-                return false;
-            }
-            return true;
-        }
-
-        @Override
-        public void start() {
-            repathCooldown = 0;
-        }
-
-        @Override
-        public void stop() {
-            target = null;
-            troop.getNavigation().stop();
-        }
-
-        @Override
-        public void tick() {
-            if (target == null || !(troop.level() instanceof ServerLevel sl)) return;
-            TroopType type = troop.getTroopType();
-            TroopLevelStats stats = type.getStats(troop.getTroopLevel());
-            troop.getLookControl().setLookAt(target, 30.0F, 30.0F);
-
-            double distSqr = troop.distanceToSqr(target);
-            double range = type.getAttackRange();
-            if (distSqr <= range * range) {
-                troop.getNavigation().stop();
-                if (--attackCooldown <= 0) {
-                    attackCooldown = type.getAttackCooldownTicks();
-                    troop.swing(InteractionHand.MAIN_HAND);
-                    boolean splashHit = (type == TroopType.WIZARD || type == TroopType.WALL_BREAKER);
-                    if (type == TroopType.WIZARD) {
-                        spawnWizardFireballTrail(sl, troop.getEyePosition(), target.getEyePosition(), troop.getTroopLevel());
-                        VillageFx.playSound(sl, troop.getX(), troop.getEyeY(), troop.getZ(),
-                                SoundEvents.BLAZE_SHOOT, SoundSource.PLAYERS, 0.72F, 1.15F);
-                        VillageFx.spawnParticles(sl, ParticleTypes.EXPLOSION, target.getX(), target.getEyeY(), target.getZ(),
-                                1, 0.12, 0.12, 0.12, 0.0);
-                    } else if (type == TroopType.WALL_BREAKER) {
-                        // Home defense: tosses a small blast charge without sacrificing the trained troop
-                        VillageFx.spawnParticles(sl, ParticleTypes.EXPLOSION, target.getX(), target.getY() + 0.6, target.getZ(),
-                                1, 0.15, 0.15, 0.15, 0.0);
-                        VillageFx.spawnParticles(sl, ParticleTypes.FLAME, target.getX(), target.getY() + 0.6, target.getZ(),
-                                8, 0.35, 0.25, 0.35, 0.06);
-                        VillageFx.playSound(sl, target.getX(), target.getY(), target.getZ(),
-                                SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.PLAYERS, 0.78F, 0.9F);
-                    } else if (type.isRanged()) {
-                        Vec3 from = troop.getEyePosition();
-                        Vec3 to = target.getEyePosition();
-                        for (int i = 1; i <= 7; i++) {
-                            double t = i / 8.0;
-                            VillageFx.spawnParticles(sl, ParticleTypes.CRIT,
-                                    Mth.lerp(t, from.x, to.x),
-                                    Mth.lerp(t, from.y, to.y) + Math.sin(t * Math.PI) * 0.35,
-                                    Mth.lerp(t, from.z, to.z),
-                                    1, 0.01, 0.01, 0.01, 0.0);
-                        }
-                        VillageFx.playSound(sl, from.x, from.y, from.z, SoundEvents.ARROW_SHOOT, SoundSource.PLAYERS, 0.65F, 1.3F);
-                    } else {
-                        VillageFx.spawnParticles(sl, ParticleTypes.CRIT, target.getX(), target.getEyeY(), target.getZ(),
-                                4, 0.2, 0.2, 0.2, 0.04);
-                        VillageFx.playSound(sl, target.getX(), target.getY(), target.getZ(),
-                                type == TroopType.GIANT ? SoundEvents.IRON_GOLEM_ATTACK : SoundEvents.PLAYER_ATTACK_STRONG,
-                                SoundSource.PLAYERS, 0.6F, type == TroopType.GOBLIN ? 1.35F : 1.0F);
-                    }
-                    float hitDmg = (type == TroopType.WALL_BREAKER) ? stats.attackDamage() * 0.65F : stats.attackDamage();
-                    if (splashHit) {
-                        double sr = 2.1;
-                        AABB splashBox = target.getBoundingBox().inflate(sr);
-                        List<LivingEntity> victims = sl.getEntitiesOfClass(LivingEntity.class, splashBox,
-                                e -> e.isAlive() && !e.isRemoved() && e instanceof Enemy && !(e instanceof Player));
-                        if (!victims.contains(target)) {
-                            victims.add(target);
-                        }
-                        for (LivingEntity victim : victims) {
-                            victim.invulnerableTime = 0;
-                            victim.hurt(sl.damageSources().mobAttack(troop), hitDmg);
-                            if ((!victim.isAlive() || victim.isDeadOrDying()) && troop.ownerId != null) {
-                                creditHomeDefenseKill(sl, troop.ownerId, victim);
-                            }
-                        }
-                    } else {
-                        target.hurt(sl.damageSources().mobAttack(troop), hitDmg);
-                        if ((!target.isAlive() || target.isDeadOrDying()) && troop.ownerId != null) {
-                            creditHomeDefenseKill(sl, troop.ownerId, target);
-                        }
-                    }
-                }
-            } else if (--repathCooldown <= 0) {
-                repathCooldown = 10;
-                troop.getNavigation().moveTo(target, 1.25);
-            }
-        }
-    }
-
-    private static void creditHomeDefenseKill(ServerLevel sl, UUID ownerId, LivingEntity victim) {
-        VillageSavedData data = VillageSavedData.get(sl);
-        PlayerVillage v = data.getIfPresent(ownerId);
-        if (v != null) {
-            v.incrementDefenseKills();
-            int bounty = (victim instanceof ClashTroopEntity ct) ? ct.getGoldBounty() : 10;
-            v.addGoldClamped(bounty);
-            data.setDirty();
-        }
     }
 
     private static void spawnWizardFireballTrail(ServerLevel sl, Vec3 from, Vec3 to, int level) {

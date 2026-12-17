@@ -23,6 +23,7 @@ import com.zottaks.clashcraft.network.FindBattlePayload;
 import com.zottaks.clashcraft.network.PlaceBuildingPayload;
 import com.zottaks.clashcraft.network.PlaceWallLinePayload;
 import com.zottaks.clashcraft.network.ReturnHomePayload;
+import com.zottaks.clashcraft.network.RotateBuildingPayload;
 import com.zottaks.clashcraft.network.SelectBaseSkinPayload;
 import com.zottaks.clashcraft.network.StartRaidPayload;
 import com.zottaks.clashcraft.network.StartResearchPayload;
@@ -69,6 +70,7 @@ public class RtsScreen extends Screen {
     private static final ItemStack ICON_SHOP = new ItemStack(Items.CHEST);
     private static final ItemStack ICON_TH = new ItemStack(Items.RED_TERRACOTTA);
     private static final ItemStack ICON_COMPASS = new ItemStack(Items.COMPASS);
+    private static final ItemStack ICON_ROTATE = new ItemStack(Items.CLOCK);
     private static final ItemStack ICON_SWORD = new ItemStack(Items.IRON_SWORD);
     private static final ItemStack ICON_STAR = new ItemStack(Items.NETHER_STAR);
     private static final ItemStack ICON_INFO = new ItemStack(Items.BOOK);
@@ -779,9 +781,11 @@ public class RtsScreen extends Screen {
         List<BuildingInstance> allSameLevelWalls = showWallRow ? findAllWallsOfLevel(b.getLevel()) : List.of();
         boolean showWallAll = showWallRow && multiWall && allSameLevelWalls.size() > wallBatch.size();
         boolean showUpgrade = !b.isBusy() && type.isUpgradeable();
+        boolean showRotate = !b.isBusy() && type == BuildingType.CANNON;
         boolean showDemolish = !multiWall;
         int count = 1 + (showCollect ? 1 : 0) + (showArmyBtn ? 1 : 0) + (showLabBtn ? 1 : 0)
-                + (showWallRow ? 1 : 0) + (showWallAll ? 1 : 0) + (showUpgrade ? 1 : 0) + (showDemolish ? 1 : 0);
+                + (showWallRow ? 1 : 0) + (showWallAll ? 1 : 0) + (showRotate ? 1 : 0)
+                + (showUpgrade ? 1 : 0) + (showDemolish ? 1 : 0);
         int totalW = count * btnW + (count - 1) * gap;
         int startX = centerX - totalW / 2;
         int bx = startX;
@@ -802,6 +806,30 @@ public class RtsScreen extends Screen {
         }
         uiBounds.add(infoRect);
         bx += btnW + gap;
+
+        if (showRotate) {
+            Rect rotateRect = new Rect(bx, btnY, btnW, btnH);
+            boolean rotateHover = !showInfoPopup && rotateRect.contains(mouseX, mouseY);
+            CocUiStyle.drawGlossyButton(g, rotateRect.x, rotateRect.y, btnW, btnH,
+                    CocUiStyle.BTN_BLUE, CocUiStyle.BTN_BLUE_HOVER, rotateHover, true);
+            g.renderItem(ICON_ROTATE, rotateRect.x + (btnW - 16) / 2, rotateRect.y + 4);
+            Component facing = getCannonFacingLabel(b.getRotation());
+            CocUiStyle.drawOutlinedCenteredString(g, this.font, facing, rotateRect.x + btnW / 2, rotateRect.y + 21, 0xFFFFFFFF);
+            g.drawCenteredString(this.font, Component.translatable("gui.clashcraft.cannon.rotate"),
+                    rotateRect.x + btnW / 2, rotateRect.y + btnH - 12, 0xFFF5F5F5);
+            if (!showInfoPopup) {
+                UUID id = b.getId();
+                dynamicButtons.add(new ClickRegion(rotateRect, true, () -> {
+                    playClick();
+                    PacketDistributor.sendToServer(new RotateBuildingPayload(id));
+                }));
+            }
+            if (rotateHover) {
+                pendingTooltip = List.of(Component.translatable("gui.clashcraft.cannon.rotate_tip"));
+            }
+            uiBounds.add(rotateRect);
+            bx += btnW + gap;
+        }
 
         // 2. Collect button
         if (showCollect) {
@@ -2018,6 +2046,15 @@ public class RtsScreen extends Screen {
         }
     }
 
+    private static Component getCannonFacingLabel(int rotation) {
+        return Component.translatable(switch (Math.floorMod(rotation, 4)) {
+            case 1 -> "gui.clashcraft.cannon.facing_west";
+            case 2 -> "gui.clashcraft.cannon.facing_north";
+            case 3 -> "gui.clashcraft.cannon.facing_east";
+            default -> "gui.clashcraft.cannon.facing_south";
+        });
+    }
+
     private static String fmtDmg(float v) {
         return v == Math.floor(v) ? String.valueOf((int) v) : String.format("%.1f", v);
     }
@@ -2891,6 +2928,13 @@ public class RtsScreen extends Screen {
             return true;
         }
         if (keyCode == GLFW.GLFW_KEY_R) {
+            BuildingInstance selected = selectedBuildingId != null
+                    ? ClientVillageData.findBuilding(selectedBuildingId) : null;
+            if (selected != null && selected.getType() == BuildingType.CANNON && !selected.isBusy()) {
+                playClick();
+                PacketDistributor.sendToServer(new RotateBuildingPayload(selected.getId()));
+                return true;
+            }
             RtsCameraController.resetAngles();
             return true;
         }
@@ -3303,54 +3347,84 @@ public class RtsScreen extends Screen {
             }
         }
 
-        // 7. Victory / Defeat summary modal
+        // 7. Victory / Defeat summary modal — reward-first, high-contrast end-of-raid panel
         if (phase == BattlePhase.ENDED) {
-            g.fill(0, 0, this.width, this.height, 0x99000000);
-            int mw = 286;
-            int mh = 198;
+            g.fill(0, 0, this.width, this.height, 0xAA080A10);
+            int mw = Math.min(this.width - 24, 360);
+            int mh = Math.min(this.height - 24, 246);
             int mx = (this.width - mw) / 2;
             int my = (this.height - mh) / 2;
-            CocUiStyle.drawRoundedGradient(g, mx, my, mw, mh, CocUiStyle.SHOP_FRAME_TOP, CocUiStyle.SHOP_FRAME_BOT, CocUiStyle.OUTLINE_DARK);
-            CocUiStyle.drawRoundedBox(g, mx + 8, my + 38, mw - 16, mh - 46, CocUiStyle.SHOP_BODY_BG, CocUiStyle.OUTLINE_DARK);
-
             boolean victory = stars > 0;
-            Component title = Component.translatable(victory ? "gui.clashcraft.battle.victory" : "gui.clashcraft.battle.defeat");
-            CocUiStyle.drawOutlinedCenteredString(g, this.font, title, mx + mw / 2, my + 14,
-                    victory ? 0xFFFFE04A : 0xFFFF6B6B);
+            int accent = victory ? 0xFFFFD44A : 0xFFFF7474;
+            int edge = victory ? 0xFF8C5A14 : 0xFF7F2525;
 
-            drawStarRow(g, mx + mw / 2, my + 52, stars, 36);
+            CocUiStyle.drawRoundedGradient(g, mx, my, mw, mh,
+                    victory ? 0xFF59421E : 0xFF442628,
+                    0xFF171923, CocUiStyle.OUTLINE_DARK);
+            g.fill(mx + 4, my + 3, mx + mw - 4, my + 5, accent);
+            CocUiStyle.drawRoundedBox(g, mx + 9, my + 32, mw - 18, mh - 41, 0xE8242732, edge);
+
+            Component title = Component.translatable(victory ? "gui.clashcraft.battle.victory" : "gui.clashcraft.battle.defeat");
+            CocUiStyle.drawOutlinedCenteredString(g, this.font, title, mx + mw / 2, my + 11, accent);
+            CocUiStyle.drawOutlinedCenteredString(g, this.font,
+                    Component.translatable("gui.clashcraft.battle.results"),
+                    mx + mw / 2, my + 27, 0xFFD3D8E2);
+
+            // Large star award row and destruction meter
+            drawStarRow(g, mx + mw / 2, my + 55, stars, 42);
             CocUiStyle.drawOutlinedCenteredString(g, this.font,
                     Component.translatable("gui.clashcraft.battle.destruction", pct),
-                    mx + mw / 2, my + 74, 0xFFFFFFFF);
+                    mx + mw / 2, my + 78, 0xFFF4F5F7);
+            int barX = mx + 24;
+            int barY = my + 96;
+            int barW = mw - 48;
+            g.fill(barX, barY, barX + barW, barY + 9, 0xFF0E1118);
+            int filled = Math.max(0, Math.min(barW, Math.round(barW * pct / 100.0F)));
+            if (filled > 0) {
+                g.fillGradient(barX + 1, barY + 1, barX + filled, barY + 8,
+                        victory ? 0xFFFFD84D : 0xFFF36B6B, victory ? 0xFFF59E0B : 0xFFB83245);
+            }
 
-            // Loot earned row
-            CocUiStyle.drawScaledItem(g, ICON_GOLD, mx + 52, my + 96, 1.0F);
-            CocUiStyle.drawOutlinedString(g, this.font, "+" + ClientBattleData.getGoldLooted(), mx + 72, my + 100, COL_GOLD);
-            CocUiStyle.drawScaledItem(g, ICON_ELIXIR, mx + 162, my + 96, 1.0F);
-            CocUiStyle.drawOutlinedString(g, this.font, "+" + ClientBattleData.getElixirLooted(), mx + 182, my + 100, COL_ELIXIR);
+            // Two reward cards make collected loot the visual focus
+            int cardGap = 8;
+            int cardW = (mw - 48 - cardGap) / 2;
+            int cardY = my + 113;
+            int cardH = 51;
+            int goldX = mx + 20;
+            int elixirX = goldX + cardW + cardGap;
+            CocUiStyle.drawRoundedBox(g, goldX, cardY, cardW, cardH, 0xFF332B1B, 0xFF8A6A2A);
+            CocUiStyle.drawRoundedBox(g, elixirX, cardY, cardW, cardH, 0xFF302033, 0xFF7C3E88);
+            g.drawString(this.font, Component.translatable("gui.clashcraft.gold"), goldX + 8, cardY + 6, 0xFFE7C56A, false);
+            g.drawString(this.font, Component.translatable("gui.clashcraft.elixir"), elixirX + 8, cardY + 6, 0xFFE2A0EA, false);
+            g.renderItem(ICON_GOLD, goldX + 8, cardY + 23);
+            g.renderItem(ICON_ELIXIR, elixirX + 8, cardY + 23);
+            CocUiStyle.drawOutlinedString(g, this.font, "+" + ClientBattleData.getGoldLooted(), goldX + 29, cardY + 28, COL_GOLD);
+            CocUiStyle.drawOutlinedString(g, this.font, "+" + ClientBattleData.getElixirLooted(), elixirX + 29, cardY + 28, COL_ELIXIR);
 
-            // Deployed troops summary
-            StringBuilder used = new StringBuilder();
+            // Deployed army strip
+            Component usedLabel = Component.translatable("gui.clashcraft.battle.troops_used");
+            g.drawCenteredString(this.font, usedLabel, mx + mw / 2, my + 171, 0xFFB8C0CE);
+            int usedTypes = 0;
+            for (TroopType t : TroopType.values()) if (ClientBattleData.getDeployedCount(t) > 0) usedTypes++;
+            int groupW = usedTypes * 34;
+            int troopX = mx + (mw - groupW) / 2;
             for (TroopType t : TroopType.values()) {
-                int d = ClientBattleData.getDeployedCount(t);
-                if (d > 0) {
-                    if (!used.isEmpty()) used.append("   ");
-                    used.append(t.getDisplayName().getString()).append(" x").append(d);
-                }
-            }
-            if (!used.isEmpty()) {
-                g.drawCenteredString(this.font, used.toString(), mx + mw / 2, my + 124, CocUiStyle.TEXT_DARK);
+                int deployed = ClientBattleData.getDeployedCount(t);
+                if (deployed <= 0) continue;
+                g.renderItem(t.getIcon(), troopX, my + 184);
+                CocUiStyle.drawBadge(g, this.font, troopX + 15, my + 184, String.valueOf(deployed),
+                        0xFF38BDF8, 0xFF0369A1);
+                troopX += 34;
             }
 
-            // Return Home button
-            int bw = 156;
+            int bw = Math.min(184, mw - 48);
             int bx = mx + (mw - bw) / 2;
-            int by = my + mh - 42;
-            Rect retRect = new Rect(bx, by, bw, 30);
+            int by = my + mh - 37;
+            Rect retRect = new Rect(bx, by, bw, 28);
             boolean rHover = retRect.contains(mouseX, mouseY);
-            CocUiStyle.drawGlossyButton(g, bx, by, bw, 30, CocUiStyle.BTN_GREEN, CocUiStyle.BTN_GREEN_HOVER, rHover, true);
+            CocUiStyle.drawGlossyButton(g, bx, by, bw, 28, CocUiStyle.BTN_GREEN, CocUiStyle.BTN_GREEN_HOVER, rHover, true);
             CocUiStyle.drawOutlinedCenteredString(g, this.font,
-                    Component.translatable("gui.clashcraft.battle.return_home"), bx + bw / 2, by + 10, 0xFFFFFFFF);
+                    Component.translatable("gui.clashcraft.battle.return_home"), bx + bw / 2, by + 9, 0xFFFFFFFF);
             dynamicButtons.add(new ClickRegion(retRect, true, () -> {
                 playClick();
                 PacketDistributor.sendToServer(ReturnHomePayload.INSTANCE);

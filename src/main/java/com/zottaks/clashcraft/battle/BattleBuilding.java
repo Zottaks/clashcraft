@@ -37,18 +37,18 @@ public final class BattleBuilding {
     public static int getDefaultMaxHp(BuildingType type, int level) {
         int lv = Math.max(1, Math.min(level, type.getMaxLevel()));
         return switch (type) {
-            case TOWN_HALL -> switch (lv) { case 1 -> 520; case 2 -> 780; default -> 1120; };
-            case GOLD_STORAGE, ELIXIR_STORAGE -> switch (lv) { case 1 -> 260; case 2 -> 380; default -> 520; };
-            case GOLD_MINE, ELIXIR_COLLECTOR -> switch (lv) { case 1 -> 180; case 2 -> 250; default -> 330; };
-            case BARRACKS -> switch (lv) { case 1 -> 200; case 2 -> 260; case 3 -> 330; default -> 410; };
-            case ARMY_CAMP -> switch (lv) { case 1 -> 180; case 2 -> 240; default -> 310; };
-            case LABORATORY -> switch (lv) { case 1 -> 280; case 2 -> 360; default -> 460; };
-            case BUILDER_HUT -> 140;
-            case WALL -> switch (lv) { case 1 -> 95; case 2 -> 160; default -> 250; };
-            case CANNON -> switch (lv) { case 1 -> 210; case 2 -> 285; default -> 375; };
-            case ARCHER_TOWER -> switch (lv) { case 1 -> 185; case 2 -> 255; default -> 340; };
-            case WIZARD_TOWER -> switch (lv) { case 1 -> 240; case 2 -> 320; default -> 420; };
-            case MORTAR -> switch (lv) { case 1 -> 230; case 2 -> 310; default -> 410; };
+            case TOWN_HALL -> switch (lv) { case 1 -> 390; case 2 -> 590; default -> 840; };
+            case GOLD_STORAGE, ELIXIR_STORAGE -> switch (lv) { case 1 -> 190; case 2 -> 275; default -> 375; };
+            case GOLD_MINE, ELIXIR_COLLECTOR -> switch (lv) { case 1 -> 130; case 2 -> 190; default -> 260; };
+            case BARRACKS -> switch (lv) { case 1 -> 145; case 2 -> 195; case 3 -> 255; default -> 320; };
+            case ARMY_CAMP -> switch (lv) { case 1 -> 125; case 2 -> 175; default -> 230; };
+            case LABORATORY -> switch (lv) { case 1 -> 200; case 2 -> 270; default -> 350; };
+            case BUILDER_HUT -> 100;
+            case WALL -> switch (lv) { case 1 -> 65; case 2 -> 115; default -> 180; };
+            case CANNON -> switch (lv) { case 1 -> 145; case 2 -> 210; default -> 285; };
+            case ARCHER_TOWER -> switch (lv) { case 1 -> 130; case 2 -> 190; default -> 260; };
+            case WIZARD_TOWER -> switch (lv) { case 1 -> 180; case 2 -> 250; default -> 330; };
+            case MORTAR -> switch (lv) { case 1 -> 170; case 2 -> 240; default -> 320; };
         };
     }
 

@@ -20,10 +20,10 @@ public enum TroopType {
             0xFFF5B841,
             () -> Items.IRON_SWORD,
             List.of(
-                    new TroopLevelStats(1, 0, 30.0F, 5.0F, 25L, 0L, 0),
-                    new TroopLevelStats(2, 1, 38.0F, 6.5F, 35L, 400L, 12),
-                    new TroopLevelStats(3, 2, 48.0F, 8.5F, 45L, 900L, 20),
-                    new TroopLevelStats(4, 3, 60.0F, 11.0F, 60L, 1800L, 30)
+                    new TroopLevelStats(1, 0, 40.0F, 6.0F, 25L, 0L, 0),
+                    new TroopLevelStats(2, 1, 52.0F, 7.5F, 35L, 400L, 12),
+                    new TroopLevelStats(3, 2, 66.0F, 10.0F, 45L, 900L, 20),
+                    new TroopLevelStats(4, 3, 82.0F, 13.0F, 60L, 1800L, 30)
             )
     ),
     ARCHER(
@@ -33,10 +33,10 @@ public enum TroopType {
             0xFFF43F9E,
             () -> Items.BOW,
             List.of(
-                    new TroopLevelStats(1, 0, 18.0F, 4.0F, 40L, 0L, 0),
-                    new TroopLevelStats(2, 1, 23.0F, 5.5F, 55L, 500L, 14),
-                    new TroopLevelStats(3, 2, 29.0F, 7.0F, 70L, 1100L, 22),
-                    new TroopLevelStats(4, 3, 36.0F, 9.0F, 90L, 2000L, 32)
+                    new TroopLevelStats(1, 0, 24.0F, 4.5F, 40L, 0L, 0),
+                    new TroopLevelStats(2, 1, 30.0F, 6.5F, 55L, 500L, 14),
+                    new TroopLevelStats(3, 2, 38.0F, 8.0F, 70L, 1100L, 22),
+                    new TroopLevelStats(4, 3, 47.0F, 10.5F, 90L, 2000L, 32)
             )
     ),
     GOBLIN(
@@ -46,10 +46,10 @@ public enum TroopType {
             0xFF45B63A,
             () -> Items.GOLD_NUGGET,
             List.of(
-                    new TroopLevelStats(1, 0, 20.0F, 4.0F, 20L, 0L, 0),
-                    new TroopLevelStats(2, 1, 26.0F, 5.5F, 30L, 450L, 12),
-                    new TroopLevelStats(3, 2, 33.0F, 7.0F, 40L, 1000L, 20),
-                    new TroopLevelStats(4, 3, 42.0F, 9.0F, 50L, 1900L, 28)
+                    new TroopLevelStats(1, 0, 27.0F, 5.0F, 20L, 0L, 0),
+                    new TroopLevelStats(2, 1, 35.0F, 6.5F, 30L, 450L, 12),
+                    new TroopLevelStats(3, 2, 45.0F, 8.5F, 40L, 1000L, 20),
+                    new TroopLevelStats(4, 3, 57.0F, 11.0F, 50L, 1900L, 28)
             )
     ),
     GIANT(
@@ -59,10 +59,10 @@ public enum TroopType {
             0xFFD97736,
             () -> Items.SHIELD,
             List.of(
-                    new TroopLevelStats(1, 0, 95.0F, 8.0F, 180L, 0L, 0),
-                    new TroopLevelStats(2, 1, 125.0F, 10.5F, 230L, 750L, 16),
-                    new TroopLevelStats(3, 2, 160.0F, 13.5F, 290L, 1500L, 26),
-                    new TroopLevelStats(4, 3, 205.0F, 17.0F, 360L, 2600L, 38)
+                    new TroopLevelStats(1, 0, 145.0F, 9.5F, 180L, 0L, 0),
+                    new TroopLevelStats(2, 1, 185.0F, 12.5F, 230L, 750L, 16),
+                    new TroopLevelStats(3, 2, 235.0F, 16.0F, 290L, 1500L, 26),
+                    new TroopLevelStats(4, 3, 295.0F, 20.0F, 360L, 2600L, 38)
             )
     ),
     WALL_BREAKER(
@@ -72,10 +72,10 @@ public enum TroopType {
             0xFFE2E8F0,
             () -> Items.TNT,
             List.of(
-                    new TroopLevelStats(1, 0, 16.0F, 14.0F, 85L, 0L, 0),
-                    new TroopLevelStats(2, 1, 21.0F, 19.0F, 115L, 500L, 14),
-                    new TroopLevelStats(3, 2, 27.0F, 25.0F, 150L, 1050L, 22),
-                    new TroopLevelStats(4, 3, 34.0F, 33.0F, 195L, 1900L, 32)
+                    new TroopLevelStats(1, 0, 21.0F, 16.0F, 85L, 0L, 0),
+                    new TroopLevelStats(2, 1, 27.0F, 22.0F, 115L, 500L, 14),
+                    new TroopLevelStats(3, 2, 35.0F, 29.0F, 150L, 1050L, 22),
+                    new TroopLevelStats(4, 3, 44.0F, 38.0F, 195L, 1900L, 32)
             )
     ),
     WIZARD(
@@ -85,10 +85,10 @@ public enum TroopType {
             0xFF38BDF8,
             () -> Items.FIRE_CHARGE,
             List.of(
-                    new TroopLevelStats(1, 0, 24.0F, 9.5F, 130L, 0L, 0),
-                    new TroopLevelStats(2, 1, 31.0F, 12.5F, 170L, 650L, 16),
-                    new TroopLevelStats(3, 2, 39.0F, 16.5F, 220L, 1300L, 26),
-                    new TroopLevelStats(4, 3, 49.0F, 21.5F, 280L, 2300L, 36)
+                    new TroopLevelStats(1, 0, 34.0F, 11.0F, 130L, 0L, 0),
+                    new TroopLevelStats(2, 1, 43.0F, 15.0F, 170L, 650L, 16),
+                    new TroopLevelStats(3, 2, 54.0F, 20.0F, 220L, 1300L, 26),
+                    new TroopLevelStats(4, 3, 68.0F, 26.0F, 280L, 2300L, 36)
             )
     );
 

@@ -70,6 +70,14 @@ public final class BuildingBlueprints {
             return blocks;
         }
 
+        public int getSizeX() {
+            return sizeX;
+        }
+
+        public int getSizeZ() {
+            return sizeZ;
+        }
+
         public void set(int x, int y, int z, Block block) {
             set(x, y, z, block.defaultBlockState());
         }
