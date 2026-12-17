@@ -48,6 +48,7 @@ public final class BattleBuilding {
             case CANNON -> switch (lv) { case 1 -> 210; case 2 -> 285; default -> 375; };
             case ARCHER_TOWER -> switch (lv) { case 1 -> 185; case 2 -> 255; default -> 340; };
             case WIZARD_TOWER -> switch (lv) { case 1 -> 240; case 2 -> 320; default -> 420; };
+            case MORTAR -> switch (lv) { case 1 -> 230; case 2 -> 310; default -> 410; };
         };
     }
 

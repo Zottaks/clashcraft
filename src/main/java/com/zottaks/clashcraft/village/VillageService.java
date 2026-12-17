@@ -532,6 +532,103 @@ public final class VillageService {
         syncPlayer(player);
     }
 
+    public static void tryUpgradeWalls(ServerPlayer player, List<UUID> wallIds) {
+        if (wallIds == null || wallIds.isEmpty() || BattleService.isInBattle(player.getUUID())) {
+            return;
+        }
+        ServerLevel level = player.serverLevel();
+        VillageSavedData data = VillageSavedData.get(level);
+        PlayerVillage village = data.getOrCreate(player.getUUID());
+        int thLevel = village.getTownHallLevel();
+
+        LinkedHashSet<UUID> unique = new LinkedHashSet<>(wallIds);
+        List<BuildingInstance> eligible = new ArrayList<>();
+        int blockedTh = 0;
+        long totalGold = 0L;
+        long totalElixir = 0L;
+        int targetLevel = 0;
+
+        for (UUID id : unique) {
+            if (eligible.size() >= 100) break;
+            BuildingInstance b = village.findBuilding(id);
+            if (b == null || !b.getType().isWall() || b.isBusy()) continue;
+            BuildingLevelStats next = b.getNextStats();
+            if (next == null) continue;
+            if (thLevel < next.requiredTownHallLevel()) {
+                if (blockedTh == 0) blockedTh = next.requiredTownHallLevel();
+                continue;
+            }
+            if (!level.isLoaded(b.getOrigin())) continue;
+            if (targetLevel == 0) {
+                targetLevel = next.level();
+            } else if (next.level() != targetLevel) {
+                // Keep batch upgrades consistent to a single target wall level (like Clash of Clans)
+                continue;
+            }
+            eligible.add(b);
+            totalGold += next.goldCost();
+            totalElixir += next.elixirCost();
+        }
+
+        if (eligible.isEmpty()) {
+            if (blockedTh > 0) {
+                sendFeedback(player, "msg.clashcraft.err.th_level", true, String.valueOf(blockedTh));
+            } else {
+                sendFeedback(player, "msg.clashcraft.err.max_level", true);
+            }
+            return;
+        }
+        if (!village.hasFreeBuilder()) {
+            sendFeedback(player, "msg.clashcraft.err.no_builder", true,
+                    String.valueOf(village.getBusyBuilders()),
+                    String.valueOf(village.getBuilderCount()));
+            return;
+        }
+        if (!village.canAfford(totalGold, totalElixir)) {
+            sendFeedback(player, "msg.clashcraft.err.no_resources", true);
+            return;
+        }
+
+        village.spend(totalGold, totalElixir);
+        double sumX = 0.0;
+        double sumY = 0.0;
+        double sumZ = 0.0;
+        int particleStride = Math.max(1, eligible.size() / 20);
+        for (int i = 0; i < eligible.size(); i++) {
+            BuildingInstance wall = eligible.get(i);
+            wall.setLevel(targetLevel);
+            wall.setTargetLevel(0);
+            village.incrementUpgradesCompleted();
+            BuildingBuilder.placeCompletedBuildingSilent(level, wall);
+            data.addProtectionFor(wall);
+            BlockPos o = wall.getOrigin();
+            sumX += o.getX() + 0.5;
+            sumY += o.getY() + 1.5;
+            sumZ += o.getZ() + 0.5;
+            if (i % particleStride == 0) {
+                VillageFx.spawnParticles(level, ParticleTypes.HAPPY_VILLAGER,
+                        o.getX() + 0.5, o.getY() + 1.8, o.getZ() + 0.5, 3, 0.3, 0.4, 0.3, 0.04);
+                VillageFx.spawnParticles(level, ParticleTypes.CLOUD,
+                        o.getX() + 0.5, o.getY() + 1.3, o.getZ() + 0.5, 2, 0.25, 0.25, 0.25, 0.02);
+            }
+        }
+        double cx = sumX / eligible.size();
+        double cy = sumY / eligible.size();
+        double cz = sumZ / eligible.size();
+        VillageFx.playSound(level, cx, cy, cz,
+                targetLevel >= 3 ? SoundEvents.ANVIL_USE : SoundEvents.STONE_PLACE,
+                SoundSource.BLOCKS, 0.9F, targetLevel >= 3 ? 1.15F : 1.0F);
+        VillageFx.playSound(level, cx, cy, cz, SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.65F, 1.2F);
+
+        data.setDirty();
+        boolean unlocked = checkAchievements(data, village, player);
+        if (!unlocked) {
+            sendFeedback(player, "msg.clashcraft.walls_upgraded", false,
+                    String.valueOf(eligible.size()), String.valueOf(targetLevel));
+        }
+        syncPlayer(player);
+    }
+
     public static void tryCollect(ServerPlayer player, UUID buildingId) {
         ServerLevel level = player.serverLevel();
         VillageSavedData data = VillageSavedData.get(level);

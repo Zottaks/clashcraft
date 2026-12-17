@@ -6,6 +6,7 @@ import com.zottaks.clashcraft.building.BuildingLevelStats;
 import com.zottaks.clashcraft.building.BuildingType;
 import com.zottaks.clashcraft.entity.AlliedTroopEntity;
 import com.zottaks.clashcraft.entity.ArcherGarrisonEntity;
+import com.zottaks.clashcraft.entity.MortarShellEntity;
 import com.zottaks.clashcraft.network.SyncBattlePayload;
 import com.zottaks.clashcraft.registry.ModEntities;
 import com.zottaks.clashcraft.village.ArmyService;
@@ -502,20 +503,31 @@ public final class BattleService {
             BuildingLevelStats stats = b.getType().getStats(b.getLevel());
             if (now - b.getLastFireTick() < stats.attackCooldownTicks()) continue;
 
+            double minRange = stats.minAttackRange();
+            double minRangeSqr = minRange * minRange;
             double range = stats.attackRange();
             double rangeSqr = range * range;
             Vec3 muzzle = new Vec3(
                     b.getOrigin().getX() + b.getType().getSizeX() * 0.5,
-                    b.getOrigin().getY() + b.getHeight() - 0.3,
+                    b.getOrigin().getY() + (b.getType() == BuildingType.MORTAR ? b.getHeight() + 0.15 : b.getHeight() - 0.3),
                     b.getOrigin().getZ() + b.getType().getSizeZ() * 0.5
             );
             AlliedTroopEntity target = attackers.stream()
-                    .filter(e -> e.isAlive() && e.distanceToSqr(muzzle.x, e.getY(), muzzle.z) <= rangeSqr)
+                    .filter(e -> {
+                        if (!e.isAlive()) return false;
+                        double d2 = e.distanceToSqr(muzzle.x, e.getY(), muzzle.z);
+                        return d2 >= minRangeSqr && d2 <= rangeSqr;
+                    })
                     .min(Comparator.comparingDouble(e -> e.distanceToSqr(muzzle)))
                     .orElse(null);
             if (target == null) continue;
 
             b.setLastFireTick(now);
+            if (b.getType() == BuildingType.MORTAR) {
+                MortarShellEntity.launch(level, muzzle, target.position(),
+                        stats.attackDamage() * 0.72F, stats.splashRadius(), b.getLevel(), true, session.playerId);
+                continue;
+            }
             Vec3 impact = target.getEyePosition();
             switch (b.getType()) {
                 case CANNON -> {

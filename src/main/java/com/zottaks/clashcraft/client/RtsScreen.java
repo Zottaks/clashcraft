@@ -27,6 +27,7 @@ import com.zottaks.clashcraft.network.StartRaidPayload;
 import com.zottaks.clashcraft.network.StartResearchPayload;
 import com.zottaks.clashcraft.network.TrainTroopPayload;
 import com.zottaks.clashcraft.network.UpgradeBuildingPayload;
+import com.zottaks.clashcraft.network.UpgradeWallsPayload;
 import com.zottaks.clashcraft.village.VillageAchievement;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -45,8 +46,13 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 public class RtsScreen extends Screen {
@@ -69,6 +75,7 @@ public class RtsScreen extends Screen {
     private static final ItemStack ICON_CAMPFIRE = new ItemStack(Items.CAMPFIRE);
     private static final ItemStack ICON_LAB = new ItemStack(Items.BREWING_STAND);
     private static final ItemStack ICON_ATTACK = new ItemStack(Items.GOLDEN_SWORD);
+    private static final ItemStack ICON_WALL = new ItemStack(Items.STONE_BRICK_WALL);
 
     private static final int SHOP_CARD_W = 110;
     private static final int SHOP_CARD_H = 154;
@@ -98,6 +105,8 @@ public class RtsScreen extends Screen {
     private String ghostErrorKey = null;
 
     private UUID selectedBuildingId = null;
+    private final LinkedHashSet<UUID> selectedWallIds = new LinkedHashSet<>();
+    private int selectedWallRowAxis = 0; // 0 = custom/none, 1 = X row, 2 = Z row
     private UUID hoveredBuildingId = null;
     private boolean showInfoPopup = false;
 
@@ -190,6 +199,15 @@ public class RtsScreen extends Screen {
         return isModalOpen() ? null : selectedBuildingId;
     }
 
+    public Set<UUID> getSelectedWallIds() {
+        return isModalOpen() ? Set.of() : Collections.unmodifiableSet(selectedWallIds);
+    }
+
+    private void clearWallSelection() {
+        selectedWallIds.clear();
+        selectedWallRowAxis = 0;
+    }
+
     public UUID getHoveredBuildingId() {
         return isModalOpen() ? null : hoveredBuildingId;
     }
@@ -258,8 +276,10 @@ public class RtsScreen extends Screen {
         }
         if (selectedBuildingId != null && ClientVillageData.findBuilding(selectedBuildingId) == null) {
             selectedBuildingId = null;
+            clearWallSelection();
             showInfoPopup = false;
         }
+        reconcileWallSelection();
         if (demolishConfirmId != null && System.currentTimeMillis() > demolishConfirmExpiresMs) {
             demolishConfirmId = null;
         }
@@ -709,13 +729,22 @@ public class RtsScreen extends Screen {
         int btnY = this.height - btnH - 12;
 
         // Floating building title right above the action bar
-        Component title = type.isUpgradeable()
+        List<BuildingInstance> wallBatch = type.isWall() ? getActiveSelectedWalls(b) : List.of();
+        boolean multiWall = wallBatch.size() > 1;
+        Component title = multiWall
+                ? Component.empty()
+                        .append(type.getDisplayName())
+                        .append(Component.literal(" ×" + wallBatch.size()).withStyle(ChatFormatting.GOLD))
+                        .append(" (")
+                        .append(Component.translatable("gui.clashcraft.level", b.getLevel()))
+                        .append(")")
+                : (type.isUpgradeable()
                 ? Component.empty()
                         .append(type.getDisplayName())
                         .append(" (")
                         .append(Component.translatable("gui.clashcraft.level", b.getLevel()))
                         .append(")")
-                : type.getDisplayName();
+                : type.getDisplayName());
         int titleY = btnY - (b.isBusy() ? 32 : 16);
         CocUiStyle.drawOutlinedCenteredString(g, this.font, title, centerX, titleY, 0xFFFFFFFF);
 
@@ -744,8 +773,13 @@ public class RtsScreen extends Screen {
         boolean showCollect = !b.isBusy() && type.isCollector() && b.getStoredWhole() > 0;
         boolean showArmyBtn = !b.isBusy() && b.getLevel() > 0 && (type.isBarracks() || type.isArmyCamp());
         boolean showLabBtn = !b.isBusy() && b.getLevel() > 0 && type.isLaboratory();
+        boolean showWallRow = !b.isBusy() && type.isWall() && b.getLevel() > 0;
+        List<BuildingInstance> allSameLevelWalls = showWallRow ? findAllWallsOfLevel(b.getLevel()) : List.of();
+        boolean showWallAll = showWallRow && multiWall && allSameLevelWalls.size() > wallBatch.size();
         boolean showUpgrade = !b.isBusy() && type.isUpgradeable();
-        int count = 2 + (showCollect ? 1 : 0) + (showArmyBtn ? 1 : 0) + (showLabBtn ? 1 : 0) + (showUpgrade ? 1 : 0);
+        boolean showDemolish = !multiWall;
+        int count = 1 + (showCollect ? 1 : 0) + (showArmyBtn ? 1 : 0) + (showLabBtn ? 1 : 0)
+                + (showWallRow ? 1 : 0) + (showWallAll ? 1 : 0) + (showUpgrade ? 1 : 0) + (showDemolish ? 1 : 0);
         int totalW = count * btnW + (count - 1) * gap;
         int startX = centerX - totalW / 2;
         int bx = startX;
@@ -830,6 +864,85 @@ public class RtsScreen extends Screen {
             bx += btnW + gap;
         }
 
+        // 2c. Clash of Clans-style "Select Row" / "Switch Row" / "Select All" buttons for Walls
+        if (showWallRow) {
+            List<BuildingInstance> rowX = findContiguousWallRow(b, 1, 0);
+            List<BuildingInstance> rowZ = findContiguousWallRow(b, 0, 1);
+            boolean hasCornerSwitch = multiWall && selectedWallRowAxis != 0 && rowX.size() > 1 && rowZ.size() > 1;
+            boolean hasAnyRow = rowX.size() > 1 || rowZ.size() > 1;
+
+            String labelKey = !multiWall
+                    ? "gui.clashcraft.wall.select_row"
+                    : (hasCornerSwitch ? "gui.clashcraft.wall.switch_row" : "gui.clashcraft.wall.select_one");
+            boolean rowBtnEnabled = multiWall || hasAnyRow || allSameLevelWalls.size() > 1;
+            int[] rowPal = multiWall ? CocUiStyle.BTN_BLUE : CocUiStyle.BTN_GOLD;
+            int[] rowHoverPal = multiWall ? CocUiStyle.BTN_BLUE_HOVER : CocUiStyle.BTN_GOLD_HOVER;
+
+            Rect rowRect = new Rect(bx, btnY, btnW, btnH);
+            boolean rowHover = !showInfoPopup && rowRect.contains(mouseX, mouseY);
+            CocUiStyle.drawGlossyButton(g, rowRect.x, rowRect.y, btnW, btnH,
+                    rowPal, rowHoverPal, rowHover && rowBtnEnabled, rowBtnEnabled);
+            g.renderItem(ICON_WALL, rowRect.x + (btnW - 16) / 2, rowRect.y + 5);
+            CocUiStyle.drawOutlinedCenteredString(g, this.font, Component.translatable(labelKey),
+                    rowRect.x + btnW / 2, rowRect.y + btnH - 15, rowBtnEnabled ? 0xFFFFFFFF : 0xFFD4CFC7);
+            if (!multiWall && Math.max(rowX.size(), rowZ.size()) > 1) {
+                CocUiStyle.drawBadge(g, this.font, rowRect.x + btnW - 4, rowRect.y + 2,
+                        "×" + Math.max(rowX.size(), rowZ.size()), 0xFFFACC15, 0xFFB45309);
+            }
+            if (!showInfoPopup) {
+                dynamicButtons.add(new ClickRegion(rowRect, rowBtnEnabled, () -> {
+                    playClick();
+                    if (!multiWall) {
+                        if (hasAnyRow) {
+                            boolean pickX = rowX.size() >= rowZ.size();
+                            selectWallList(pickX ? rowX : rowZ, b, pickX ? 1 : 2);
+                        } else {
+                            selectWallList(allSameLevelWalls, b, 0);
+                        }
+                    } else if (hasCornerSwitch) {
+                        boolean nextX = selectedWallRowAxis == 2;
+                        selectWallList(nextX ? rowX : rowZ, b, nextX ? 1 : 2);
+                    } else {
+                        clearWallSelection();
+                        selectedWallIds.add(b.getId());
+                    }
+                }));
+                if (rowHover) {
+                    List<Component> tip = new ArrayList<>();
+                    tip.add(Component.translatable("gui.clashcraft.wall.select_row_tip").withStyle(ChatFormatting.GOLD));
+                    tip.add(Component.translatable("gui.clashcraft.wall.shift_tip").withStyle(ChatFormatting.GRAY));
+                    pendingTooltip = tip;
+                }
+            }
+            uiBounds.add(rowRect);
+            bx += btnW + gap;
+
+            if (showWallAll) {
+                Rect allRect = new Rect(bx, btnY, btnW, btnH);
+                boolean allHover = !showInfoPopup && allRect.contains(mouseX, mouseY);
+                CocUiStyle.drawGlossyButton(g, allRect.x, allRect.y, btnW, btnH,
+                        CocUiStyle.BTN_GOLD, CocUiStyle.BTN_GOLD_HOVER, allHover, true);
+                g.renderItem(ICON_WALL, allRect.x + (btnW - 16) / 2, allRect.y + 5);
+                CocUiStyle.drawOutlinedCenteredString(g, this.font,
+                        Component.translatable("gui.clashcraft.wall.select_all", allSameLevelWalls.size()),
+                        allRect.x + btnW / 2, allRect.y + btnH - 15, 0xFFFFFFFF);
+                if (!showInfoPopup) {
+                    dynamicButtons.add(new ClickRegion(allRect, true, () -> {
+                        playClick();
+                        selectWallList(allSameLevelWalls, b, 0);
+                    }));
+                    if (allHover) {
+                        pendingTooltip = List.of(
+                                Component.translatable("gui.clashcraft.wall.select_all_tip", b.getLevel(), allSameLevelWalls.size())
+                                        .withStyle(ChatFormatting.YELLOW)
+                        );
+                    }
+                }
+                uiBounds.add(allRect);
+                bx += btnW + gap;
+            }
+        }
+
         // 3. Upgrade button
         if (showUpgrade) {
             Rect upRect = new Rect(bx, btnY, btnW, btnH);
@@ -839,6 +952,67 @@ public class RtsScreen extends Screen {
                         CocUiStyle.BTN_DISABLED, CocUiStyle.BTN_DISABLED, false, false);
                 CocUiStyle.drawOutlinedCenteredString(g, this.font, Component.translatable("gui.clashcraft.max_level"),
                         upRect.x + btnW / 2, upRect.y + 17, 0xFFFFE04A);
+            } else if (multiWall) {
+                int totalSel = wallBatch.size();
+                long perG = next.goldCost();
+                long perE = next.elixirCost();
+                long maxByG = perG > 0 ? ClientVillageData.getGold() / perG : totalSel;
+                long maxByE = perE > 0 ? ClientVillageData.getElixir() / perE : totalSel;
+                int affordableCount = (int) Math.min(totalSel, Math.min(maxByG, maxByE));
+                int batchCount = affordableCount > 0 ? affordableCount : totalSel;
+                boolean partial = affordableCount > 0 && affordableCount < totalSel;
+                long batchG = perG * batchCount;
+                long batchE = perE * batchCount;
+
+                int thLevel = ClientVillageData.getTownHallLevel();
+                boolean thOk = thLevel >= next.requiredTownHallLevel();
+                boolean builderOk = ClientVillageData.getBuildersFree() > 0;
+                boolean afford = affordableCount > 0;
+                boolean canUpgrade = thOk && builderOk && afford;
+                boolean upHover = !showInfoPopup && upRect.contains(mouseX, mouseY);
+
+                int[] pal = partial ? CocUiStyle.BTN_ORANGE : CocUiStyle.BTN_GREEN;
+                int[] hoverPal = partial ? CocUiStyle.BTN_ORANGE_HOVER : CocUiStyle.BTN_GREEN_HOVER;
+                CocUiStyle.drawGlossyButton(g, upRect.x, upRect.y, btnW, btnH,
+                        pal, hoverPal, upHover && canUpgrade, canUpgrade);
+                g.renderItem(ICON_UPGRADE, upRect.x + (btnW - 16) / 2, upRect.y + 4);
+
+                Component topLine = !thOk
+                        ? Component.translatable("gui.clashcraft.requires_th", next.requiredTownHallLevel())
+                        : formatCompactCost(batchG, batchE);
+                int topColor = !thOk ? 0xFFFCA5A5 : (!afford ? 0xFFFF9B9B : (batchG > 0 && batchE == 0 ? COL_GOLD : (batchE > 0 && batchG == 0 ? COL_ELIXIR : 0xFFFFFFFF)));
+                CocUiStyle.drawOutlinedCenteredString(g, this.font, topLine, upRect.x + btnW / 2, upRect.y + 21, topColor);
+                String sub = partial ? ("×" + affordableCount + " / " + totalSel)
+                        : Component.translatable("gui.clashcraft.upgrade_short").getString() + " ×" + totalSel;
+                g.drawCenteredString(this.font, sub,
+                        upRect.x + btnW / 2, upRect.y + btnH - 12, canUpgrade ? 0xFFFFFFFF : 0xFFD4CFC7);
+
+                if (upHover && !showInfoPopup) {
+                    List<Component> tip = new ArrayList<>();
+                    tip.add(Component.translatable("gui.clashcraft.wall.upgrade_batch", batchCount, next.level())
+                            .withStyle(partial ? ChatFormatting.GOLD : ChatFormatting.GREEN, ChatFormatting.BOLD));
+                    tip.add(formatCost(batchG, batchE).copy().withStyle(afford ? ChatFormatting.YELLOW : ChatFormatting.RED)
+                            .append(Component.literal(" • ").withStyle(ChatFormatting.DARK_GRAY))
+                            .append(Component.translatable("gui.clashcraft.shop.instant").withStyle(ChatFormatting.AQUA)));
+                    if (partial) {
+                        tip.add(Component.translatable("gui.clashcraft.wall.partial_tip", affordableCount, totalSel)
+                                .withStyle(ChatFormatting.GRAY));
+                    } else if (!builderOk) {
+                        tip.add(Component.translatable("gui.clashcraft.place_invalid_builders").withStyle(ChatFormatting.RED));
+                    }
+                    pendingTooltip = tip;
+                }
+
+                List<UUID> idsToUpgrade = new ArrayList<>(batchCount);
+                for (int i = 0; i < batchCount; i++) {
+                    idsToUpgrade.add(wallBatch.get(i).getId());
+                }
+                if (!showInfoPopup) {
+                    dynamicButtons.add(new ClickRegion(upRect, true, () -> {
+                        playClick();
+                        PacketDistributor.sendToServer(new UpgradeWallsPayload(idsToUpgrade));
+                    }));
+                }
             } else {
                 int thLevel = ClientVillageData.getTownHallLevel();
                 boolean thOk = thLevel >= next.requiredTownHallLevel();
@@ -884,7 +1058,8 @@ public class RtsScreen extends Screen {
             bx += btnW + gap;
         }
 
-        // 4. Demolish / Remove button
+        // 4. Demolish / Remove button (hidden during multi-wall selection to prevent accidental mass removal)
+        if (showDemolish) {
         boolean confirming = b.getId().equals(demolishConfirmId);
         Rect demRect = new Rect(bx, btnY, btnW, btnH);
         boolean demHover = !showInfoPopup && demRect.contains(mouseX, mouseY);
@@ -909,6 +1084,7 @@ public class RtsScreen extends Screen {
             }));
         }
         uiBounds.add(demRect);
+        }
     }
 
     private void renderInfoPopup(GuiGraphics g, BuildingInstance b, int mouseX, int mouseY) {
@@ -970,7 +1146,12 @@ public class RtsScreen extends Screen {
             g.drawString(this.font, Component.translatable("gui.clashcraft.lab_bonus", Math.max(1, b.getLevel()) + 1), sx, sy, 0xFF0E5A8A, false);
         } else if (type.isDefense()) {
             g.drawString(this.font, Component.translatable("gui.clashcraft.defense_dmg", Math.round(stats.attackDamage())), sx, sy, 0xFF991B1B, false);
-            g.drawString(this.font, Component.translatable("gui.clashcraft.defense_range", Math.round(stats.attackRange())), sx, sy + 12, 0xFF0E5A8A, false);
+            Component rangeText = stats.minAttackRange() > 0.0
+                    ? Component.translatable("gui.clashcraft.defense_range_min",
+                            String.format(java.util.Locale.ROOT, "%.1f", stats.minAttackRange()),
+                            Math.round(stats.attackRange()))
+                    : Component.translatable("gui.clashcraft.defense_range", Math.round(stats.attackRange()));
+            g.drawString(this.font, rangeText, sx, sy + 12, 0xFF0E5A8A, false);
             Component targetText = Component.translatable(stats.targetsAir() ? "gui.clashcraft.target_both" : "gui.clashcraft.target_ground");
             g.drawString(this.font, targetText, sx, sy + 24, CocUiStyle.TEXT_DARK_MUTED, false);
             if (stats.splashRadius() > 0.0) {
@@ -1295,9 +1476,14 @@ public class RtsScreen extends Screen {
                         tip.add(Component.translatable("gui.clashcraft.emeralds.tip").withStyle(ChatFormatting.GREEN));
                     }
                 } else if (type.isDefense()) {
+                    Component rangeComp = lv1.minAttackRange() > 0.0
+                            ? Component.translatable("gui.clashcraft.defense_range_min",
+                                    String.format(java.util.Locale.ROOT, "%.1f", lv1.minAttackRange()),
+                                    Math.round(lv1.attackRange()))
+                            : Component.translatable("gui.clashcraft.defense_range", Math.round(lv1.attackRange()));
                     tip.add(Component.translatable("gui.clashcraft.defense_dmg", Math.round(lv1.attackDamage())).withStyle(ChatFormatting.RED)
                             .append(Component.literal(" • ").withStyle(ChatFormatting.DARK_GRAY))
-                            .append(Component.translatable("gui.clashcraft.defense_range", Math.round(lv1.attackRange())).withStyle(ChatFormatting.AQUA)));
+                            .append(rangeComp.copy().withStyle(ChatFormatting.AQUA)));
                     tip.add(Component.translatable(lv1.targetsAir() ? "gui.clashcraft.target_both" : "gui.clashcraft.target_ground").withStyle(ChatFormatting.YELLOW));
                     if (lv1.splashRadius() > 0.0) {
                         tip.add(Component.translatable("gui.clashcraft.defense_splash").withStyle(ChatFormatting.LIGHT_PURPLE));
@@ -1345,6 +1531,7 @@ public class RtsScreen extends Screen {
         shopOpen = false;
         showInfoPopup = false;
         selectedBuildingId = null;
+        clearWallSelection();
         demolishConfirmId = null;
         placingType = type;
     }
@@ -2344,7 +2531,34 @@ public class RtsScreen extends Screen {
                 return true;
             } else {
                 BuildingInstance hit = RtsRaycast.pickBuilding(ray, ClientVillageData.getBuildings());
+                if (hit != null && hit.getType().isWall() && !hit.isBusy() && Screen.hasShiftDown() && selectedBuildingId != null) {
+                    BuildingInstance anchor = ClientVillageData.findBuilding(selectedBuildingId);
+                    if (anchor != null && anchor.getType().isWall() && anchor.getLevel() == hit.getLevel()) {
+                        if (selectedWallIds.isEmpty()) {
+                            selectedWallIds.add(anchor.getId());
+                        }
+                        if (selectedWallIds.contains(hit.getId())) {
+                            selectedWallIds.remove(hit.getId());
+                            if (selectedWallIds.isEmpty()) {
+                                selectedBuildingId = null;
+                            } else if (hit.getId().equals(selectedBuildingId)) {
+                                selectedBuildingId = selectedWallIds.iterator().next();
+                            }
+                        } else {
+                            selectedWallIds.add(hit.getId());
+                        }
+                        selectedWallRowAxis = 0;
+                        demolishConfirmId = null;
+                        showInfoPopup = false;
+                        playClick();
+                        return true;
+                    }
+                }
+                clearWallSelection();
                 selectedBuildingId = hit != null ? hit.getId() : null;
+                if (hit != null && hit.getType().isWall() && !hit.isBusy()) {
+                    selectedWallIds.add(hit.getId());
+                }
                 demolishConfirmId = null;
                 showInfoPopup = false;
                 if (hit != null) {
@@ -2402,6 +2616,7 @@ public class RtsScreen extends Screen {
                     cancelPlacement();
                 } else {
                     selectedBuildingId = null;
+                    clearWallSelection();
                     demolishConfirmId = null;
                     showInfoPopup = false;
                 }
@@ -2486,6 +2701,11 @@ public class RtsScreen extends Screen {
             }
             if (placingType != null) {
                 cancelPlacement();
+                return true;
+            }
+            if (selectedWallIds.size() > 1) {
+                selectedBuildingId = null;
+                clearWallSelection();
                 return true;
             }
             onClose();
@@ -2588,6 +2808,126 @@ public class RtsScreen extends Screen {
         if (!ClientBattleData.isActive()) {
             RtsCameraController.onScreenRemoved();
         }
+    }
+
+    // =========================================================================
+    // MULTI-WALL SELECTION HELPERS (Clash of Clans "Select Row" style)
+    // =========================================================================
+    private void selectWallList(List<BuildingInstance> walls, BuildingInstance anchor, int axis) {
+        selectedWallIds.clear();
+        for (BuildingInstance w : walls) {
+            selectedWallIds.add(w.getId());
+        }
+        if (anchor != null && !selectedWallIds.contains(anchor.getId())) {
+            selectedWallIds.add(anchor.getId());
+        }
+        selectedWallRowAxis = axis;
+        demolishConfirmId = null;
+    }
+
+    private void reconcileWallSelection() {
+        if (selectedWallIds.isEmpty()) return;
+        BuildingInstance anchor = selectedBuildingId != null ? ClientVillageData.findBuilding(selectedBuildingId) : null;
+        if (anchor == null || !anchor.getType().isWall() || anchor.isBusy()) {
+            clearWallSelection();
+            return;
+        }
+        selectedWallIds.removeIf(id -> {
+            BuildingInstance b = ClientVillageData.findBuilding(id);
+            return b == null || !b.getType().isWall() || b.isBusy();
+        });
+        int anchorLv = anchor.getLevel();
+        List<UUID> remainingLower = new ArrayList<>();
+        for (UUID id : selectedWallIds) {
+            BuildingInstance b = ClientVillageData.findBuilding(id);
+            if (b != null && b.getLevel() < anchorLv) {
+                remainingLower.add(id);
+            }
+        }
+        if (!remainingLower.isEmpty()) {
+            // After a partial upgrade, keep remaining un-upgraded walls selected for quick follow-up
+            selectedWallIds.clear();
+            selectedWallIds.addAll(remainingLower);
+            selectedBuildingId = remainingLower.get(0);
+            return;
+        }
+        selectedWallIds.removeIf(id -> {
+            BuildingInstance b = ClientVillageData.findBuilding(id);
+            return b == null || b.getLevel() != anchorLv;
+        });
+        if (!selectedWallIds.contains(anchor.getId())) {
+            selectedWallIds.add(anchor.getId());
+        }
+        if (selectedWallIds.size() <= 1) {
+            selectedWallRowAxis = 0;
+        }
+    }
+
+    private List<BuildingInstance> getActiveSelectedWalls(BuildingInstance anchor) {
+        List<BuildingInstance> out = new ArrayList<>();
+        if (anchor == null || !anchor.getType().isWall() || anchor.isBusy()) {
+            return out;
+        }
+        int lv = anchor.getLevel();
+        for (UUID id : selectedWallIds) {
+            BuildingInstance b = ClientVillageData.findBuilding(id);
+            if (b != null && b.getType().isWall() && !b.isBusy() && b.getLevel() == lv) {
+                out.add(b);
+            }
+        }
+        if (out.isEmpty()) {
+            out.add(anchor);
+        }
+        return out;
+    }
+
+    private List<BuildingInstance> findContiguousWallRow(BuildingInstance anchor, int dx, int dz) {
+        int lv = anchor.getLevel();
+        int ay = anchor.getOrigin().getY();
+        Map<Long, BuildingInstance> byXZ = new HashMap<>();
+        for (BuildingInstance b : ClientVillageData.getBuildings()) {
+            if (b.getType().isWall() && !b.isBusy() && b.getLevel() == lv
+                    && Math.abs(b.getOrigin().getY() - ay) <= 1) {
+                long key = (((long) b.getOrigin().getX()) << 32) ^ (b.getOrigin().getZ() & 0xFFFFFFFFL);
+                byXZ.put(key, b);
+            }
+        }
+        List<BuildingInstance> neg = new ArrayList<>();
+        int cx = anchor.getOrigin().getX();
+        int cz = anchor.getOrigin().getZ();
+        for (int step = 1; step <= 100; step++) {
+            int nx = cx - dx * step;
+            int nz = cz - dz * step;
+            BuildingInstance w = byXZ.get((((long) nx) << 32) ^ (nz & 0xFFFFFFFFL));
+            if (w == null) break;
+            neg.add(w);
+        }
+        List<BuildingInstance> pos = new ArrayList<>();
+        for (int step = 1; step <= 100; step++) {
+            int nx = cx + dx * step;
+            int nz = cz + dz * step;
+            BuildingInstance w = byXZ.get((((long) nx) << 32) ^ (nz & 0xFFFFFFFFL));
+            if (w == null) break;
+            pos.add(w);
+        }
+        Collections.reverse(neg);
+        List<BuildingInstance> row = new ArrayList<>(neg.size() + 1 + pos.size());
+        row.addAll(neg);
+        row.add(anchor);
+        row.addAll(pos);
+        return row;
+    }
+
+    private List<BuildingInstance> findAllWallsOfLevel(int level) {
+        List<BuildingInstance> list = new ArrayList<>();
+        for (BuildingInstance b : ClientVillageData.getBuildings()) {
+            if (b.getType().isWall() && !b.isBusy() && b.getLevel() == level) {
+                list.add(b);
+            }
+        }
+        list.sort(Comparator.comparingInt((BuildingInstance b) -> b.getOrigin().getX())
+                .thenComparingInt(b -> b.getOrigin().getZ()));
+        return list;
     }
 
     // =========================================================================

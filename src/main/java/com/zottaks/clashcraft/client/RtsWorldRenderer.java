@@ -19,7 +19,9 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4fStack;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 public final class RtsWorldRenderer {
@@ -45,6 +47,7 @@ public final class RtsWorldRenderer {
         }
 
         UUID selectedId = screen.getSelectedBuildingId();
+        Set<UUID> selectedWallIds = screen.getSelectedWallIds();
         UUID hoveredId = screen.getHoveredBuildingId();
         BuildingType placingType = screen.getPlacingType();
         BlockPos ghostOrigin = screen.getGhostOrigin();
@@ -56,12 +59,16 @@ public final class RtsWorldRenderer {
 
         BuildingInstance selectedBuilding = null;
         BuildingInstance hoveredBuilding = null;
-        if (selectedId != null || (hoveredId != null && placingType == null)) {
+        List<BuildingInstance> extraSelectedWalls = selectedWallIds.size() > 1 ? new ArrayList<>(selectedWallIds.size()) : List.of();
+        if (selectedId != null || !selectedWallIds.isEmpty() || (hoveredId != null && placingType == null)) {
             for (BuildingInstance b : ClientVillageData.getBuildings()) {
                 if (b.getId().equals(selectedId)) {
                     selectedBuilding = b;
                 } else if (placingType == null && b.getId().equals(hoveredId)) {
                     hoveredBuilding = b;
+                }
+                if (selectedWallIds.size() > 1 && selectedWallIds.contains(b.getId()) && !b.getId().equals(selectedId)) {
+                    extraSelectedWalls.add(b);
                 }
             }
         }
@@ -94,7 +101,25 @@ public final class RtsWorldRenderer {
                         bufferSource, poseStack,
                         box.minX, box.minY + 0.02, box.minZ,
                         box.maxX, box.minY + 1.04, box.maxZ,
-                        1.0F, 0.82F, 0.18F, 0.22F
+                        1.0F, 0.82F, 0.18F, 0.26F
+                );
+                if (selectedBuilding.getType().isDefense()) {
+                    double minR = selectedBuilding.getCurrentStats().minAttackRange();
+                    if (minR > 0.0) {
+                        double cx = selectedBuilding.getOrigin().getX() + selectedBuilding.getType().getSizeX() * 0.5;
+                        double cz = selectedBuilding.getOrigin().getZ() + selectedBuilding.getType().getSizeZ() * 0.5;
+                        drawFilledDisk(bufferSource, poseStack, cx, (float) (selectedBuilding.getOrigin().getY() + 1.05), cz,
+                                minR, 44, 0.96F, 0.18F, 0.16F, 0.16F);
+                    }
+                }
+            }
+            for (BuildingInstance wall : extraSelectedWalls) {
+                AABB box = wall.getBoundingBox().inflate(0.05);
+                drawFilledBox(
+                        bufferSource, poseStack,
+                        box.minX, box.minY + 0.02, box.minZ,
+                        box.maxX, box.minY + 1.04, box.maxZ,
+                        1.0F, 0.84F, 0.22F, 0.24F
                 );
             }
 
@@ -125,6 +150,13 @@ public final class RtsWorldRenderer {
                         x1 - 0.03, y1, z1 - 0.03,
                         r, g, b, 0.14F
                 );
+                if (placingType.isDefense()) {
+                    double minR = placingType.getStats(1).minAttackRange();
+                    if (minR > 0.0) {
+                        drawFilledDisk(bufferSource, poseStack, x0 + (x1 - x0) * 0.5, (float) (y0 + 1.05),
+                                z0 + (z1 - z0) * 0.5, minR, 44, 0.96F, 0.18F, 0.16F, 0.15F);
+                    }
+                }
             }
 
             if (wallDragging) {
@@ -193,15 +225,33 @@ public final class RtsWorldRenderer {
                 );
                 if (selectedBuilding.getType().isDefense()) {
                     double range = selectedBuilding.getCurrentStats().attackRange();
+                    double minRange = selectedBuilding.getCurrentStats().minAttackRange();
                     if (range > 0.0) {
                         double cx = selectedBuilding.getOrigin().getX() + selectedBuilding.getType().getSizeX() * 0.5;
                         double cz = selectedBuilding.getOrigin().getZ() + selectedBuilding.getType().getSizeZ() * 0.5;
                         float cy = (float) (selectedBuilding.getOrigin().getY() + 1.09);
                         boolean wiz = selectedBuilding.getType() == BuildingType.WIZARD_TOWER;
-                        drawCircle(poseStack, lineConsumer, cx, cy, cz, range,
-                                wiz ? 0.85F : 0.45F, wiz ? 0.45F : 0.92F, 1.0F, 0.75F);
+                        boolean mortar = selectedBuilding.getType() == BuildingType.MORTAR;
+                        if (mortar) {
+                            drawCircle(poseStack, lineConsumer, cx, cy, cz, range, 0.96F, 0.96F, 0.98F, 0.85F);
+                            drawCircle(poseStack, lineConsumer, cx, cy + 0.02F, cz, range - 0.12, 1.0F, 0.78F, 0.28F, 0.45F);
+                        } else {
+                            drawCircle(poseStack, lineConsumer, cx, cy, cz, range,
+                                    wiz ? 0.85F : 0.45F, wiz ? 0.45F : 0.92F, 1.0F, 0.75F);
+                        }
+                        if (minRange > 0.0) {
+                            drawCircle(poseStack, lineConsumer, cx, cy + 0.02F, cz, minRange, 1.0F, 0.20F, 0.18F, 0.95F);
+                            drawCircle(poseStack, lineConsumer, cx, cy + 0.04F, cz, minRange - 0.12, 1.0F, 0.38F, 0.28F, 0.55F);
+                        }
                     }
                 }
+            }
+            for (BuildingInstance wall : extraSelectedWalls) {
+                LevelRenderer.renderLineBox(
+                        poseStack, lineConsumer,
+                        wall.getBoundingBox().inflate(0.05),
+                        1.0F, 0.86F, 0.22F, 0.92F
+                );
             }
             if (hoveredBuilding != null) {
                 LevelRenderer.renderLineBox(
@@ -258,11 +308,16 @@ public final class RtsWorldRenderer {
                 // Defense attack range ring preview
                 if (placingType.isDefense()) {
                     double range = placingType.getStats(1).attackRange();
+                    double minRange = placingType.getStats(1).minAttackRange();
                     if (range > 0.0) {
                         double cx = x0 + sx * 0.5;
                         double cz = z0 + sz * 0.5;
                         drawCircle(poseStack, lineConsumer, cx, gridY + 0.04F, cz, range,
                                 ghostValid ? 0.55F : 0.95F, ghostValid ? 0.95F : 0.28F, ghostValid ? 1.0F : 0.28F, 0.72F);
+                        if (minRange > 0.0) {
+                            drawCircle(poseStack, lineConsumer, cx, gridY + 0.06F, cz, minRange,
+                                    1.0F, 0.20F, 0.18F, 0.92F);
+                        }
                     }
                 }
             }
@@ -322,6 +377,30 @@ public final class RtsWorldRenderer {
         VertexConsumer consumer = bufferSource.getBuffer(RenderType.debugFilledBox());
         LevelRenderer.addChainedFilledBoxVertices(poseStack, consumer, minX, minY, minZ, maxX, maxY, maxZ, r, g, b, a);
         bufferSource.endBatch(RenderType.debugFilledBox());
+    }
+
+    private static void drawFilledDisk(
+            MultiBufferSource.BufferSource bufferSource,
+            PoseStack poseStack,
+            double cx, float y, double cz,
+            double radius, int segments,
+            float r, float g, float b, float a
+    ) {
+        VertexConsumer consumer = bufferSource.getBuffer(RenderType.debugQuads());
+        PoseStack.Pose pose = poseStack.last();
+        for (int i = 0; i < segments; i++) {
+            double a0 = (Math.PI * 2.0 * i) / segments;
+            double a1 = (Math.PI * 2.0 * (i + 1)) / segments;
+            float x0 = (float) (cx + Math.cos(a0) * radius);
+            float z0 = (float) (cz + Math.sin(a0) * radius);
+            float x1 = (float) (cx + Math.cos(a1) * radius);
+            float z1 = (float) (cz + Math.sin(a1) * radius);
+            consumer.addVertex(pose, (float) cx, y, (float) cz).setColor(r, g, b, a);
+            consumer.addVertex(pose, x0, y, z0).setColor(r, g, b, a);
+            consumer.addVertex(pose, x1, y, z1).setColor(r, g, b, a);
+            consumer.addVertex(pose, (float) cx, y, (float) cz).setColor(r, g, b, a);
+        }
+        bufferSource.endBatch(RenderType.debugQuads());
     }
 
     private static void renderBattleOverlays(RenderLevelStageEvent event, Minecraft mc, RtsScreen screen) {

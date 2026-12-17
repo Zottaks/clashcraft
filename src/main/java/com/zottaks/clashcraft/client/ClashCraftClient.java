@@ -35,5 +35,6 @@ public class ClashCraftClient {
         event.registerEntityRenderer(ModEntities.VILLAGER.get(),
                 ctx -> new ClashTroopRenderer<>(ctx, ClashCraftMod.id("textures/entity/villager.png"), 0.40F, 0.88F));
         event.registerEntityRenderer(ModEntities.ALLIED_TROOP.get(), AlliedTroopRenderer::new);
+        event.registerEntityRenderer(ModEntities.MORTAR_SHELL.get(), MortarShellRenderer::new);
     }
 }

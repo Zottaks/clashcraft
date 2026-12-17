@@ -11,6 +11,7 @@ public record BuildingLevelStats(
         int elixirCapacityBonus,
         int productionPerMinute,
         int internalStorage,
+        double minAttackRange,
         double attackRange,
         float attackDamage,
         int attackCooldownTicks,
@@ -32,7 +33,7 @@ public record BuildingLevelStats(
     ) {
         this(level, requiredTownHallLevel, goldCost, elixirCost, buildSeconds, height,
                 goldCapacityBonus, elixirCapacityBonus, productionPerMinute, internalStorage,
-                0.0, 0.0F, 0, 0.0, false, 0);
+                0.0, 0.0, 0.0F, 0, 0.0, false, 0);
     }
 
     public static BuildingLevelStats defense(
@@ -50,7 +51,26 @@ public record BuildingLevelStats(
     ) {
         return new BuildingLevelStats(level, requiredTownHallLevel, goldCost, elixirCost, buildSeconds, height,
                 0, 0, 0, 0,
-                attackRange, attackDamage, attackCooldownTicks, splashRadius, targetsAir, 0);
+                0.0, attackRange, attackDamage, attackCooldownTicks, splashRadius, targetsAir, 0);
+    }
+
+    public static BuildingLevelStats defenseWithBlindSpot(
+            int level,
+            int requiredTownHallLevel,
+            long goldCost,
+            long elixirCost,
+            int buildSeconds,
+            int height,
+            double minAttackRange,
+            double attackRange,
+            float attackDamage,
+            int attackCooldownTicks,
+            double splashRadius,
+            boolean targetsAir
+    ) {
+        return new BuildingLevelStats(level, requiredTownHallLevel, goldCost, elixirCost, buildSeconds, height,
+                0, 0, 0, 0,
+                minAttackRange, attackRange, attackDamage, attackCooldownTicks, splashRadius, targetsAir, 0);
     }
 
     public static BuildingLevelStats army(
@@ -64,6 +84,6 @@ public record BuildingLevelStats(
     ) {
         return new BuildingLevelStats(level, requiredTownHallLevel, goldCost, elixirCost, buildSeconds, height,
                 0, 0, 0, 0,
-                0.0, 0.0F, 0, 0.0, false, housingCapacity);
+                0.0, 0.0, 0.0F, 0, 0.0, false, housingCapacity);
     }
 }

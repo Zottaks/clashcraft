@@ -197,6 +197,7 @@ public final class BuildingBlueprints {
             case CANNON -> buildCannon(clamped);
             case ARCHER_TOWER -> buildArcherTower(clamped);
             case WIZARD_TOWER -> buildWizardTower(clamped);
+            case MORTAR -> buildMortar(clamped);
         };
     }
 
@@ -975,6 +976,54 @@ public final class BuildingBlueprints {
             c.set(1, 4, 1, Blocks.PURPLE_TERRACOTTA);
             c.set(1, 5, 1, Blocks.AMETHYST_CLUSTER);
             c.lantern(0, 5, 2, false);
+        }
+        return c;
+    }
+
+    // =========================================================================
+    // 14. MORTAR (3x3, Lv1-3) — CoC heavy stone bowl & upward-facing iron tube
+    // =========================================================================
+    private static Canvas buildMortar(int level) {
+        Canvas c = new Canvas(3, 5, 3);
+        if (level == 1) {
+            // Lv1: Coarse dirt & cobble cross base, timber braces & open iron cauldron barrel
+            c.fill(0, 0, 0, 2, 0, 2, Blocks.COARSE_DIRT);
+            c.set(1, 0, 1, Blocks.COBBLESTONE);
+            c.set(1, 0, 0, Blocks.COBBLESTONE);
+            c.set(1, 0, 2, Blocks.COBBLESTONE);
+            c.set(0, 0, 1, Blocks.COBBLESTONE);
+            c.set(2, 0, 1, Blocks.COBBLESTONE);
+            c.slab(1, 1, 0, Blocks.OAK_SLAB, SlabType.BOTTOM);
+            c.slab(1, 1, 2, Blocks.OAK_SLAB, SlabType.BOTTOM);
+            c.slab(0, 1, 1, Blocks.OAK_SLAB, SlabType.BOTTOM);
+            c.slab(2, 1, 1, Blocks.OAK_SLAB, SlabType.BOTTOM);
+            c.set(1, 1, 1, Blocks.COBBLESTONE);
+            c.set(1, 2, 1, Blocks.CAULDRON);
+        } else if (level == 2) {
+            // Lv2: Full cobble pad, round sloped oak/cobble cradle & stone-brick barrel with cauldron muzzle
+            c.fill(0, 0, 0, 2, 0, 2, Blocks.COBBLESTONE);
+            c.slab(0, 1, 0, Blocks.COBBLESTONE_SLAB, SlabType.BOTTOM);
+            c.slab(2, 1, 0, Blocks.COBBLESTONE_SLAB, SlabType.BOTTOM);
+            c.slab(0, 1, 2, Blocks.COBBLESTONE_SLAB, SlabType.BOTTOM);
+            c.slab(2, 1, 2, Blocks.COBBLESTONE_SLAB, SlabType.BOTTOM);
+            c.stairs(1, 1, 0, Blocks.OAK_STAIRS, Direction.SOUTH);
+            c.stairs(1, 1, 2, Blocks.OAK_STAIRS, Direction.NORTH);
+            c.stairs(0, 1, 1, Blocks.OAK_STAIRS, Direction.EAST);
+            c.stairs(2, 1, 1, Blocks.OAK_STAIRS, Direction.WEST);
+            c.set(1, 1, 1, Blocks.STONE_BRICKS);
+            c.set(1, 2, 1, Blocks.CAULDRON);
+        } else {
+            // Lv3: Reinforced masonry cradle, corner cobble walls, taller barrel & heavy cauldron mouth
+            c.fill(0, 0, 0, 2, 0, 2, Blocks.STONE_BRICKS);
+            c.corners(0, 1, 0, 2, 1, 2, Blocks.COBBLESTONE_WALL);
+            c.stairs(1, 1, 0, Blocks.STONE_BRICK_STAIRS, Direction.SOUTH);
+            c.stairs(1, 1, 2, Blocks.STONE_BRICK_STAIRS, Direction.NORTH);
+            c.stairs(0, 1, 1, Blocks.STONE_BRICK_STAIRS, Direction.EAST);
+            c.stairs(2, 1, 1, Blocks.STONE_BRICK_STAIRS, Direction.WEST);
+            c.set(1, 1, 1, Blocks.STONE_BRICKS);
+            c.set(1, 2, 1, Blocks.GRAY_CONCRETE);
+            c.set(1, 3, 1, Blocks.CAULDRON);
+            c.torch(0, 2, 0);
         }
         return c;
     }

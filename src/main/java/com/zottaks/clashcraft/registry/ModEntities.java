@@ -6,6 +6,7 @@ import com.zottaks.clashcraft.entity.ArcherGarrisonEntity;
 import com.zottaks.clashcraft.entity.BarbarianEntity;
 import com.zottaks.clashcraft.entity.GiantEntity;
 import com.zottaks.clashcraft.entity.GoblinEntity;
+import com.zottaks.clashcraft.entity.MortarShellEntity;
 import com.zottaks.clashcraft.entity.VillageCitizenEntity;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EntityType;
@@ -53,6 +54,13 @@ public final class ModEntities {
                     .sized(0.6F, 1.85F)
                     .clientTrackingRange(16)
                     .build("allied_troop"));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<MortarShellEntity>> MORTAR_SHELL =
+            ENTITIES.register("mortar_shell", () -> EntityType.Builder.<MortarShellEntity>of(MortarShellEntity::new, MobCategory.MISC)
+                    .sized(0.55F, 0.55F)
+                    .clientTrackingRange(16)
+                    .updateInterval(1)
+                    .build("mortar_shell"));
 
     private ModEntities() {
     }

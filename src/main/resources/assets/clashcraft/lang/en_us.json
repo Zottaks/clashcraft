@@ -277,5 +277,19 @@
   "msg.clashcraft.err.no_army": "Train at least one troop in your Barracks first!",
   "msg.clashcraft.battle.cant_deploy": "Cannot deploy troops inside the red building zone or outside the border!",
   "subtitles.clashcraft.music.village": "Village theme music",
-  "subtitles.clashcraft.music.battle": "Battle theme music"
+  "subtitles.clashcraft.music.battle": "Battle theme music",
+  "building.clashcraft.mortar": "Mortar",
+  "building.clashcraft.mortar.desc": "Long-range siege defense that lobs heavy shells high into the air and slams them down for splash damage and knockback. Has a close-range blind spot.",
+  "entity.clashcraft.mortar_shell": "Mortar Shell",
+  "gui.clashcraft.defense_range_min": "Range: %s–%s bl.",
+  "gui.clashcraft.wall.select_row": "Select Row",
+  "gui.clashcraft.wall.switch_row": "Switch Row",
+  "gui.clashcraft.wall.select_one": "Single",
+  "gui.clashcraft.wall.select_all": "All (%s)",
+  "gui.clashcraft.wall.select_row_tip": "Select the contiguous straight wall row of this level (click again at a corner to switch axis)",
+  "gui.clashcraft.wall.shift_tip": "Tip: Shift + Left-Click any wall of the same level to toggle it",
+  "gui.clashcraft.wall.select_all_tip": "Select all Lv. %s walls in your village (%s total)",
+  "gui.clashcraft.wall.upgrade_batch": "Upgrade %s walls → Lv. %s",
+  "gui.clashcraft.wall.partial_tip": "You can afford %s of %s selected walls",
+  "msg.clashcraft.walls_upgraded": "Upgraded %s walls (→ Lv. %s)"
 }

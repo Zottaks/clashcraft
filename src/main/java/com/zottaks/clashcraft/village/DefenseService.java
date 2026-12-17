@@ -5,12 +5,14 @@ import com.zottaks.clashcraft.building.BuildingLevelStats;
 import com.zottaks.clashcraft.building.BuildingType;
 import com.zottaks.clashcraft.entity.ArcherGarrisonEntity;
 import com.zottaks.clashcraft.entity.ClashTroopEntity;
+import com.zottaks.clashcraft.entity.MortarShellEntity;
 import com.zottaks.clashcraft.entity.VillageCitizenEntity;
 import com.zottaks.clashcraft.registry.ModEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -185,16 +187,26 @@ public final class DefenseService {
             }
             Vec3 muzzle = (b.getType() == BuildingType.ARCHER_TOWER)
                     ? getArcherPerch(b).add(0.0, 1.35, 0.0)
+                    : (b.getType() == BuildingType.MORTAR
+                    ? new Vec3(
+                    b.getOrigin().getX() + b.getType().getSizeX() * 0.5,
+                    b.getOrigin().getY() + stats.height() + 0.15,
+                    b.getOrigin().getZ() + b.getType().getSizeZ() * 0.5)
                     : new Vec3(
                     b.getOrigin().getX() + b.getType().getSizeX() * 0.5,
                     b.getOrigin().getY() + Math.max(1.8, stats.height() - 0.35),
                     b.getOrigin().getZ() + b.getType().getSizeZ() * 0.5
-            );
-            LivingEntity target = findNearestTarget(level, muzzle, stats.attackRange(), stats.targetsAir());
+            ));
+            LivingEntity target = findNearestTarget(level, muzzle, stats.minAttackRange(), stats.attackRange(), stats.targetsAir());
             if (target == null) {
                 continue;
             }
             LAST_FIRE_TICK.put(b.getId(), gameTime);
+            if (b.getType() == BuildingType.MORTAR) {
+                MortarShellEntity.launch(level, muzzle, target.position(),
+                        stats.attackDamage(), stats.splashRadius(), b.getLevel(), false, village.getOwnerId());
+                continue;
+            }
             if (b.getType() == BuildingType.ARCHER_TOWER) {
                 ArcherGarrisonEntity archer = findTowerArcher(level, b);
                 if (archer != null) {
@@ -208,9 +220,10 @@ public final class DefenseService {
         return changed;
     }
 
-    private static LivingEntity findNearestTarget(ServerLevel level, Vec3 origin, double range, boolean targetsAir) {
+    private static LivingEntity findNearestTarget(ServerLevel level, Vec3 origin, double minRange, double range, boolean targetsAir) {
         AABB box = new AABB(origin.x - range, origin.y - range, origin.z - range,
                 origin.x + range, origin.y + range, origin.z + range);
+        double minRangeSqr = minRange * minRange;
         double rangeSqr = range * range;
         List<LivingEntity> candidates = level.getEntitiesOfClass(LivingEntity.class, box, entity -> {
             if (!entity.isAlive() || entity.isRemoved() || entity instanceof Player) {
@@ -222,7 +235,8 @@ public final class DefenseService {
             if (!targetsAir && isAirborne(entity)) {
                 return false;
             }
-            return entity.position().distanceToSqr(origin.x, entity.getY(), origin.z) <= rangeSqr;
+            double d2 = entity.position().distanceToSqr(origin.x, entity.getY(), origin.z);
+            return d2 >= minRangeSqr && d2 <= rangeSqr;
         });
         if (candidates.isEmpty()) {
             return null;
@@ -231,7 +245,7 @@ public final class DefenseService {
         return candidates.get(0);
     }
 
-    private static boolean isAirborne(LivingEntity entity) {
+    public static boolean isAirborne(LivingEntity entity) {
         return entity instanceof FlyingMob || entity instanceof Vex || entity instanceof Blaze;
     }
 
@@ -289,7 +303,7 @@ public final class DefenseService {
         return killedAny;
     }
 
-    private static boolean applyTowerDamage(
+    public static boolean applyTowerDamage(
             ServerLevel level,
             PlayerVillage village,
             LivingEntity victim,
@@ -310,6 +324,17 @@ public final class DefenseService {
             return true;
         }
         return false;
+    }
+
+    public static void onAsyncDefenseKill(ServerLevel level, VillageSavedData data, PlayerVillage village, UUID ownerId) {
+        data.setDirty();
+        ServerPlayer owner = level.getServer().getPlayerList().getPlayer(ownerId);
+        if (owner != null && owner.serverLevel() == level) {
+            if (village != null) {
+                VillageService.checkAchievements(data, village, owner);
+            }
+            VillageService.syncPlayer(owner);
+        }
     }
 
     private static void spawnTrail(ServerLevel level, Vec3 from, Vec3 to, ParticleOptions particle, int steps, double arcHeight) {

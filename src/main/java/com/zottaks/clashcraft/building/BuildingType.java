@@ -202,6 +202,21 @@ public enum BuildingType {
                     BuildingLevelStats.defense(2, 2, 700, 250, 16, 6, 14.0, 8.0F, 30, 3.5, true),
                     BuildingLevelStats.defense(3, 3, 1300, 500, 25, 6, 15.0, 12.0F, 28, 3.5, true)
             )
+    ),
+    MORTAR(
+            "mortar",
+            ShopCategory.DEFENSE,
+            3, 3, 4,
+            0xFFD97706,
+            () -> Items.CAULDRON,
+            new int[]{0, 1, 1, 2},
+            null,
+            null,
+            List.of(
+                    BuildingLevelStats.defenseWithBlindSpot(1, 1, 300, 0, 8, 3, 6.5, 22.0, 11.0F, 76, 3.2, false),
+                    BuildingLevelStats.defenseWithBlindSpot(2, 2, 650, 0, 15, 3, 6.5, 23.5, 16.0F, 72, 3.4, false),
+                    BuildingLevelStats.defenseWithBlindSpot(3, 3, 1350, 0, 24, 4, 6.5, 25.0, 22.0F, 68, 3.6, false)
+            )
     );
 
     public static final int MAX_LEVEL = 4;
@@ -309,7 +324,7 @@ public enum BuildingType {
     }
 
     public boolean isDefense() {
-        return this == CANNON || this == ARCHER_TOWER || this == WIZARD_TOWER;
+        return this == CANNON || this == ARCHER_TOWER || this == WIZARD_TOWER || this == MORTAR;
     }
 
     public boolean isBarracks() {

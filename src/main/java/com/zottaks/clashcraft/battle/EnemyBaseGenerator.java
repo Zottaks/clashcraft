@@ -85,6 +85,7 @@ public final class EnemyBaseGenerator {
         int cannons = Math.min(BuildingType.CANNON.getMaxCount(enemyThLevel), enemyThLevel == 1 ? 1 + rng.nextInt(2) : enemyThLevel + rng.nextInt(2));
         int archers = Math.min(BuildingType.ARCHER_TOWER.getMaxCount(enemyThLevel), enemyThLevel == 1 ? 1 : enemyThLevel - rng.nextInt(2));
         int wizards = enemyThLevel >= 2 ? Math.min(BuildingType.WIZARD_TOWER.getMaxCount(enemyThLevel), enemyThLevel == 2 ? 1 : 1 + rng.nextInt(2)) : 0;
+        int mortars = enemyThLevel >= 2 ? Math.min(BuildingType.MORTAR.getMaxCount(enemyThLevel), enemyThLevel == 2 ? 1 : 1 + rng.nextInt(2)) : 0;
         int goldStor = BuildingType.GOLD_STORAGE.getMaxCount(enemyThLevel);
         int elixStor = BuildingType.ELIXIR_STORAGE.getMaxCount(enemyThLevel);
 
@@ -94,6 +95,8 @@ public final class EnemyBaseGenerator {
         for (int i = 0; i < goldStor; i++) core.add(BuildingType.GOLD_STORAGE);
         for (int i = 0; i < elixStor; i++) core.add(BuildingType.ELIXIR_STORAGE);
         Collections.shuffle(core, rng);
+        // Place Mortars first so they sit near the heart of the enemy base like in Clash of Clans
+        for (int i = 0; i < mortars; i++) core.add(0, BuildingType.MORTAR);
 
         int mines = Math.min(BuildingType.GOLD_MINE.getMaxCount(enemyThLevel), enemyThLevel);
         int colls = Math.min(BuildingType.ELIXIR_COLLECTOR.getMaxCount(enemyThLevel), enemyThLevel);

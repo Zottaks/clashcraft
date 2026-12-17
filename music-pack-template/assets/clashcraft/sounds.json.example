@@ -1,0 +1,15 @@
+{
+  "music.village": {
+    "replace": true,
+    "sounds": [
+      { "name": "clashcraft:music/village_theme", "stream": true, "volume": 0.9 },
+      { "name": "clashcraft:music/village_theme_2", "stream": true, "volume": 0.9 }
+    ]
+  },
+  "music.battle": {
+    "replace": true,
+    "sounds": [
+      { "name": "clashcraft:music/battle_theme", "stream": true, "volume": 0.95 }
+    ]
+  }
+}
