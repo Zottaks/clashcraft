@@ -50,6 +50,8 @@ public final class BattleBuilding {
             case ARCHER_TOWER -> switch (lv) { case 1 -> 130; case 2 -> 190; default -> 260; };
             case WIZARD_TOWER -> switch (lv) { case 1 -> 180; case 2 -> 250; default -> 330; };
             case MORTAR -> switch (lv) { case 1 -> 170; case 2 -> 240; default -> 320; };
+            case AIR_DEFENSE -> switch (lv) { case 1 -> 170; case 2 -> 240; default -> 320; };
+            case MINE -> 90;
         };
         return lv <= 3 ? baseHp : (int) Math.round(baseHp * Math.pow(1.24, lv - 3));
     }

@@ -50,6 +50,7 @@ public class AlliedTroopRenderer extends HumanoidMobRenderer<AlliedTroopEntity, 
             case GIANT -> TEX_GIANT;
             case WALL_BREAKER -> TEX_WALL_BREAKER;
             case WIZARD -> TEX_WIZARD;
+            case BALLOON -> TEX_WIZARD;
             case BARBARIAN_KING -> TEX_BARBARIAN_KING;
             case ARCHER_QUEEN -> TEX_ARCHER_QUEEN;
         };

@@ -506,7 +506,7 @@ public final class BattleService {
 
             double minRange = stats.minAttackRange();
             double minRangeSqr = minRange * minRange;
-            double range = stats.attackRange();
+            double range = b.getType().isTrap() ? 2.0 : stats.attackRange();
             double rangeSqr = range * range;
             Vec3 muzzle = new Vec3(
                     b.getOrigin().getX() + b.getType().getSizeX() * 0.5,
@@ -516,6 +516,9 @@ public final class BattleService {
             AlliedTroopEntity target = attackers.stream()
                     .filter(e -> {
                         if (!e.isAlive()) return false;
+                        boolean airborne = e.getTroopType().isAirUnit();
+                        if (b.getType().targetsOnlyAir() && !airborne) return false;
+                        if (!stats.targetsAir() && airborne) return false;
                         double d2 = e.distanceToSqr(muzzle.x, e.getY(), muzzle.z);
                         return d2 >= minRangeSqr && d2 <= rangeSqr;
                     })
@@ -531,6 +534,19 @@ public final class BattleService {
             }
             Vec3 impact = target.getEyePosition();
             switch (b.getType()) {
+                case AIR_DEFENSE -> {
+                    spawnTrail(level, muzzle, impact, ParticleTypes.FIREWORK, 14, 0.4);
+                    VillageFx.playSound(level, muzzle.x, muzzle.y, muzzle.z,
+                            SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.BLOCKS, 0.8F, 1.0F);
+                }
+                case MINE -> {
+                    VillageFx.spawnParticles(level, ParticleTypes.EXPLOSION, impact.x, impact.y, impact.z,
+                            2, 0.25, 0.2, 0.25, 0.02);
+                    VillageFx.spawnParticles(level, ParticleTypes.FLAME, impact.x, impact.y, impact.z,
+                            16, 1.0, 0.35, 1.0, 0.06);
+                    VillageFx.playSound(level, impact.x, impact.y, impact.z,
+                            SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 0.85F, 1.2F);
+                }
                 case CANNON -> {
                     spawnTrail(level, muzzle, impact, ParticleTypes.SMOKE, 9, 0.35);
                     VillageFx.spawnParticles(level, ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 5, 0.15, 0.15, 0.15, 0.04);
@@ -567,6 +583,9 @@ public final class BattleService {
             } else {
                 target.invulnerableTime = 0;
                 target.hurt(src, dmg);
+            }
+            if (b.getType().isTrap()) {
+                b.setDestroyed(true); // traps are consumed after their single detonation
             }
         }
     }

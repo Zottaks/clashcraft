@@ -91,6 +91,16 @@ public enum TroopType {
                     new TroopLevelStats(4, 3, 68.0F, 26.0F, 280L, 2300L, 36)
             )
     ),
+    BALLOON(
+            "balloon", 4, 5, 55, 0.23, 2.0, 30, false, 1.10F, 0xFFE879F9,
+            () -> Items.FIREWORK_ROCKET,
+            List.of(
+                    new TroopLevelStats(1, 2, 125.0F, 28.0F, 150L, 0L, 0),
+                    new TroopLevelStats(2, 3, 160.0F, 36.0F, 200L, 800L, 16),
+                    new TroopLevelStats(3, 4, 205.0F, 46.0F, 260L, 1500L, 28),
+                    new TroopLevelStats(4, 5, 260.0F, 58.0F, 340L, 2500L, 40)
+            )
+    ),
     BARBARIAN_KING(
             "barbarian_king", 5, 20, 45, 0.25, 2.4, 26, false, 1.22F, 0xFFD6A23A,
             () -> Items.GOLDEN_SWORD,
@@ -171,6 +181,10 @@ public enum TroopType {
 
     public boolean isHero() {
         return this == BARBARIAN_KING || this == ARCHER_QUEEN;
+    }
+
+    public boolean isAirUnit() {
+        return this == BALLOON;
     }
 
     /** Heroes are granted by their altar and are never trained for resources. */

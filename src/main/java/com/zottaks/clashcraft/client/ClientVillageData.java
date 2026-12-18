@@ -353,21 +353,27 @@ public final class ClientVillageData {
     }
 
     public static boolean overlapsAny(BlockPos origin, BuildingType type) {
+        return overlapsAny(origin, type, null);
+    }
+
+    public static boolean overlapsAny(BlockPos origin, BuildingType type, UUID ignoredBuildingId) {
         for (BuildingInstance b : buildings) {
-            if (b.overlapsFootprint(origin, type.getSizeX(), type.getSizeZ())) {
-                return true;
-            }
+            if (ignoredBuildingId != null && ignoredBuildingId.equals(b.getId())) continue;
+            if (b.overlapsFootprint(origin, type.getSizeX(), type.getSizeZ())) return true;
         }
         return false;
     }
 
     public static boolean violatesSpacing(BlockPos origin, BuildingType type) {
+        return violatesSpacing(origin, type, null);
+    }
+
+    public static boolean violatesSpacing(BlockPos origin, BuildingType type, UUID ignoredBuildingId) {
         for (BuildingInstance b : buildings) {
+            if (ignoredBuildingId != null && ignoredBuildingId.equals(b.getId())) continue;
             int margin = type.isWall() && b.getType().isWall()
                     ? 0 : BuildingInstance.MIN_BUILDING_SPACING;
-            if (b.overlapsFootprint(origin, type.getSizeX(), type.getSizeZ(), margin)) {
-                return true;
-            }
+            if (b.overlapsFootprint(origin, type.getSizeX(), type.getSizeZ(), margin)) return true;
         }
         return false;
     }

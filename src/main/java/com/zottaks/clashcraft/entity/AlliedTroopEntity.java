@@ -123,6 +123,7 @@ public class AlliedTroopEntity extends PathfinderMob {
         this.entityData.set(DATA_TROOP_LEVEL, Math.max(1, Math.min(troopType.getMaxLevel(), level)));
         setHome(fallbackCenter);
         applyStatsAndGear();
+        setNoGravity(troopType.isAirUnit());
     }
 
     public void configure(UUID ownerId, UUID campId, TroopType troopType, int level, Vec3 homePos) {
@@ -132,6 +133,7 @@ public class AlliedTroopEntity extends PathfinderMob {
         this.entityData.set(DATA_TROOP_LEVEL, Math.max(1, Math.min(troopType.getMaxLevel(), level)));
         setHome(homePos);
         applyStatsAndGear();
+        setNoGravity(troopType.isAirUnit());
     }
 
     public void updateLevel(int level) {
@@ -153,6 +155,7 @@ public class AlliedTroopEntity extends PathfinderMob {
     public void applyStatsAndGear() {
         TroopType t = getTroopType();
         int lv = getTroopLevel();
+        setNoGravity(t.isAirUnit());
         TroopLevelStats stats = t.getStats(lv);
 
         AttributeInstance hp = this.getAttribute(Attributes.MAX_HEALTH);
@@ -267,6 +270,11 @@ public class AlliedTroopEntity extends PathfinderMob {
     @Override
     public void tick() {
         super.tick();
+        if (getTroopType().isAirUnit() && hasHome) {
+            double desiredY = homeY + 2.0;
+            double lift = Math.max(-0.04, Math.min(0.04, (desiredY - getY()) * 0.025));
+            setDeltaMovement(getDeltaMovement().add(0.0, lift, 0.0));
+        }
         if (!this.level().isClientSide && this.battleAttackerId != null) {
             if (com.zottaks.clashcraft.battle.BattleService.getSession(this.battleAttackerId) == null) {
                 this.discard();
@@ -721,7 +729,7 @@ public class AlliedTroopEntity extends PathfinderMob {
             }
 
             List<com.zottaks.clashcraft.battle.BattleBuilding> pool = new ArrayList<>();
-            boolean wantDef = (type == TroopType.GIANT);
+            boolean wantDef = (type == TroopType.GIANT || type == TroopType.BALLOON);
             boolean wantRes = (type == TroopType.GOBLIN);
             if (wantDef || wantRes) {
                 for (var b : session.buildings) {

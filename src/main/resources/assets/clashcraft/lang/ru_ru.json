@@ -130,7 +130,7 @@
   "gui.clashcraft.collect_short": "Собрать",
   "gui.clashcraft.demolish": "Снести",
   "gui.clashcraft.move_hint": "Перетащите здание и отпустите кнопку · Esc — отмена",
-  "gui.clashcraft.cannon.aim_hint": "Нажмите ПКМ в сторону цели (шаг 90°)",
+  "gui.clashcraft.cannon.aim_hint": "Пушка автоматически наводится на ближайших врагов.",
   "gui.clashcraft.demolish_confirm": "Точно?",
   "gui.clashcraft.close": "Закрыть",
   "gui.clashcraft.size": "Размер: %s×%s",
@@ -341,5 +341,9 @@
   "gui.clashcraft.requires_hero_altar": "Нужен алтарь героя",
   "msg.clashcraft.err.need_hero_altar": "Сначала постройте и завершите этот алтарь героя.",
   "msg.clashcraft.err.hero_already_owned": "Этот герой уже защищает деревню или обучается.",
-  "gui.clashcraft.shop.cat.heroes": "Герои"
+  "gui.clashcraft.shop.cat.heroes": "Герои",
+  "building.clashcraft.air_defense": "ПВО",
+  "building.clashcraft.mine": "Воздушная бомба",
+  "troop.clashcraft.balloon": "Воздушный шар",
+  "troop.clashcraft.balloon.desc": "Летающий юнит, атакующий защитные здания мощными бомбами."
 }

@@ -214,6 +214,8 @@ public final class BuildingBlueprints {
             case ARCHER_TOWER -> buildArcherTower(clamped);
             case WIZARD_TOWER -> buildWizardTower(clamped);
             case MORTAR -> buildMortar(clamped);
+            case AIR_DEFENSE -> buildArcherTower(clamped);
+            case MINE -> buildMine();
         };
         if (clamped >= 4) addHighLevelCrest(canvas, type, clamped);
         return canvas;
@@ -225,6 +227,7 @@ public final class BuildingBlueprints {
             case 5 -> Blocks.GOLD_BLOCK;
             default -> Blocks.DIAMOND_BLOCK;
         };
+        if (type.isTrap()) return;
         if (type.isWall()) {
             canvas.set(0, 0, 0, crest);
             return;
@@ -1166,6 +1169,13 @@ public final class BuildingBlueprints {
     // =========================================================================
     // 14. MORTAR (3x3, Lv1-3) — CoC heavy stone bowl & upward-facing iron tube
     // =========================================================================
+    private static Canvas buildMine() {
+        Canvas c = new Canvas(1, 2, 1);
+        c.set(0, 0, 0, Blocks.TNT);
+        c.set(0, 1, 0, Blocks.STONE_PRESSURE_PLATE);
+        return c;
+    }
+
     private static Canvas buildMortar(int level) {
         Canvas c = new Canvas(3, 5, 3);
         if (level == 1) {

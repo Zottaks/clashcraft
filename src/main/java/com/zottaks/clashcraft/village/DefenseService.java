@@ -1,10 +1,12 @@
 package com.zottaks.clashcraft.village;
 
+import com.zottaks.clashcraft.building.BuildingBuilder;
 import com.zottaks.clashcraft.building.BuildingInstance;
 import com.zottaks.clashcraft.building.BuildingLevelStats;
 import com.zottaks.clashcraft.building.BuildingType;
 import com.zottaks.clashcraft.entity.ArcherGarrisonEntity;
 import com.zottaks.clashcraft.entity.ClashTroopEntity;
+import com.zottaks.clashcraft.entity.AlliedTroopEntity;
 import com.zottaks.clashcraft.entity.MortarShellEntity;
 import com.zottaks.clashcraft.entity.VillageCitizenEntity;
 import com.zottaks.clashcraft.entity.WizardGarrisonEntity;
@@ -237,9 +239,14 @@ public final class DefenseService {
                     b.getOrigin().getY() + Math.max(1.8, stats.height() - 0.35),
                     b.getOrigin().getZ() + b.getType().getSizeZ() * 0.5
             ));
-            LivingEntity target = findNearestTarget(level, muzzle, stats.minAttackRange(), stats.attackRange(), stats.targetsAir());
+            double attackRange = b.getType().isTrap() ? 2.0 : stats.attackRange();
+            LivingEntity target = findNearestTarget(level, muzzle, stats.minAttackRange(), attackRange,
+                    stats.targetsAir(), b.getType().targetsOnlyAir());
             if (target == null) {
                 continue;
+            }
+            if (b.getType() == BuildingType.CANNON && rotateCannonToTarget(level, b, target)) {
+                changed = true;
             }
             LAST_FIRE_TICK.put(b.getId(), gameTime);
             if (b.getType() == BuildingType.MORTAR) {
@@ -261,7 +268,21 @@ public final class DefenseService {
         return changed;
     }
 
-    private static LivingEntity findNearestTarget(ServerLevel level, Vec3 origin, double minRange, double range, boolean targetsAir) {
+    private static boolean rotateCannonToTarget(ServerLevel level, BuildingInstance cannon, LivingEntity target) {
+        double dx = target.getX() - (cannon.getOrigin().getX() + 1.5);
+        double dz = target.getZ() - (cannon.getOrigin().getZ() + 1.5);
+        int rotation = Math.abs(dx) > Math.abs(dz)
+                ? (dx >= 0.0 ? 3 : 1)
+                : (dz >= 0.0 ? 0 : 2);
+        if (cannon.getRotation() == rotation) return false;
+        cannon.setRotation(rotation);
+        // The cannon is a procedural block model: rebuild only when it turns to a new cardinal direction.
+        BuildingBuilder.placeCompletedBuildingSilent(level, cannon);
+        return true;
+    }
+
+    private static LivingEntity findNearestTarget(ServerLevel level, Vec3 origin, double minRange, double range,
+                                                 boolean targetsAir, boolean onlyAir) {
         AABB box = new AABB(origin.x - range, origin.y - range, origin.z - range,
                 origin.x + range, origin.y + range, origin.z + range);
         double minRangeSqr = minRange * minRange;
@@ -273,9 +294,9 @@ public final class DefenseService {
             if (!(entity instanceof Enemy)) {
                 return false;
             }
-            if (!targetsAir && isAirborne(entity)) {
-                return false;
-            }
+            boolean airborne = isAirborne(entity);
+            if (onlyAir && !airborne) return false;
+            if (!targetsAir && airborne) return false;
             double d2 = entity.position().distanceToSqr(origin.x, entity.getY(), origin.z);
             return d2 >= minRangeSqr && d2 <= rangeSqr;
         });
@@ -287,7 +308,8 @@ public final class DefenseService {
     }
 
     public static boolean isAirborne(LivingEntity entity) {
-        return entity instanceof FlyingMob || entity instanceof Vex || entity instanceof Blaze;
+        return entity instanceof FlyingMob || entity instanceof Vex || entity instanceof Blaze
+                || (entity instanceof AlliedTroopEntity troop && troop.getTroopType().isAirUnit());
     }
 
     private static boolean fireAt(
@@ -300,6 +322,19 @@ public final class DefenseService {
     ) {
         Vec3 impact = primary.getEyePosition();
         switch (type) {
+            case MINE -> {
+                VillageFx.spawnParticles(level, ParticleTypes.EXPLOSION, impact.x, impact.y, impact.z,
+                        2, 0.25, 0.2, 0.25, 0.02);
+                VillageFx.spawnParticles(level, ParticleTypes.FLAME, impact.x, impact.y, impact.z,
+                        16, 1.0, 0.35, 1.0, 0.06);
+                VillageFx.playSound(level, impact.x, impact.y, impact.z,
+                        SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 0.85F, 1.2F);
+            }
+            case AIR_DEFENSE -> {
+                spawnTrail(level, muzzle, impact, ParticleTypes.FIREWORK, 14, 0.4);
+                VillageFx.playSound(level, muzzle.x, muzzle.y, muzzle.z,
+                        SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.BLOCKS, 0.8F, 1.0F);
+            }
             case CANNON -> {
                 spawnTrail(level, muzzle, impact, ParticleTypes.SMOKE, 10, 0.35);
                 VillageFx.spawnParticles(level, ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 6, 0.15, 0.15, 0.15, 0.04);

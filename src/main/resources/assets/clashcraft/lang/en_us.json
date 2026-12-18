@@ -130,7 +130,7 @@
   "gui.clashcraft.collect_short": "Collect",
   "gui.clashcraft.demolish": "Remove",
   "gui.clashcraft.move_hint": "Drag the building and release to place it · Esc to cancel",
-  "gui.clashcraft.cannon.aim_hint": "Right-click a direction to aim (90° steps)",
+  "gui.clashcraft.cannon.aim_hint": "Cannon automatically tracks nearby enemies.",
   "gui.clashcraft.hero_from_altar": "Unlocked by altar",
   "gui.clashcraft.hero_upgrade_at_altar": "Upgrade the altar",
   "gui.clashcraft.demolish_confirm": "Sure?",
@@ -341,5 +341,9 @@
   "gui.clashcraft.requires_hero_altar": "Requires Hero Altar",
   "msg.clashcraft.err.need_hero_altar": "Build and complete this Hero Altar first.",
   "msg.clashcraft.err.hero_already_owned": "This Hero is already defending your village or training.",
-  "gui.clashcraft.shop.cat.heroes": "Heroes"
+  "gui.clashcraft.shop.cat.heroes": "Heroes",
+  "building.clashcraft.air_defense": "Air Defense",
+  "building.clashcraft.mine": "Air Bomb Trap",
+  "troop.clashcraft.balloon": "Balloon",
+  "troop.clashcraft.balloon.desc": "A flying troop that targets defensive buildings and drops crushing bombs."
 }

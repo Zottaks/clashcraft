@@ -580,6 +580,10 @@ public final class VillageService {
             sendFeedback(player, "msg.clashcraft.err.busy", true);
             return;
         }
+        if (building.getOrigin().equals(newOrigin)) {
+            sendFeedback(player, "msg.clashcraft.move_same", false);
+            return;
+        }
         BuildingInstance townHall = village.getTownHall();
         if (townHall == null || !VillageTerritory.isInsideBuildArea(townHall, newOrigin, building.getType())) {
             sendFeedback(player, "msg.clashcraft.err.border", true);
@@ -598,11 +602,6 @@ public final class VillageService {
             sendFeedback(player, "msg.clashcraft.err.terrain", true);
             return;
         }
-        if (building.getOrigin().equals(newOrigin)) {
-            sendFeedback(player, "msg.clashcraft.move_same", false);
-            return;
-        }
-
         BuildingBuilder.clearForDemolition(level, building);
         DefenseService.removeTowerArcher(level, building);
         DefenseService.removeWizardTowerMage(level, building);

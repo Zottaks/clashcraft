@@ -24,7 +24,6 @@ import com.zottaks.clashcraft.network.PlaceBuildingPayload;
 import com.zottaks.clashcraft.network.MoveBuildingPayload;
 import com.zottaks.clashcraft.network.PlaceWallLinePayload;
 import com.zottaks.clashcraft.network.ReturnHomePayload;
-import com.zottaks.clashcraft.network.RotateBuildingPayload;
 import com.zottaks.clashcraft.network.SelectBaseSkinPayload;
 import com.zottaks.clashcraft.network.StartRaidPayload;
 import com.zottaks.clashcraft.network.StartResearchPayload;
@@ -777,10 +776,7 @@ public class RtsScreen extends Screen {
                 : type.getDisplayName());
         int titleY = btnY - (b.isBusy() ? 32 : 16);
         CocUiStyle.drawOutlinedCenteredString(g, this.font, title, centerX, titleY, 0xFFFFFFFF);
-        if (type == BuildingType.CANNON && !b.isBusy()) {
-            g.drawCenteredString(this.font, Component.translatable("gui.clashcraft.cannon.aim_hint"),
-                    centerX, btnY - 29, 0xFFFFE58A);
-        }
+
 
         // If constructing/upgrading, show crisp CoC progress bar
         if (b.isBusy()) {
@@ -2516,16 +2512,11 @@ public class RtsScreen extends Screen {
         if (!ClientVillageData.isInsideBorder(origin, moving.getType())) {
             return "gui.clashcraft.place_invalid_border";
         }
-        for (BuildingInstance other : ClientVillageData.getBuildings()) {
-            if (other.getId().equals(moving.getId())) continue;
-            if (other.overlapsFootprint(origin, moving.getType().getSizeX(), moving.getType().getSizeZ())) {
-                return "gui.clashcraft.place_invalid_overlap";
-            }
-            int margin = moving.getType().isWall() && other.getType().isWall()
-                    ? 0 : BuildingInstance.MIN_BUILDING_SPACING;
-            if (other.overlapsFootprint(origin, moving.getType().getSizeX(), moving.getType().getSizeZ(), margin)) {
-                return "gui.clashcraft.place_invalid_spacing";
-            }
+        if (ClientVillageData.overlapsAny(origin, moving.getType(), moving.getId())) {
+            return "gui.clashcraft.place_invalid_overlap";
+        }
+        if (ClientVillageData.violatesSpacing(origin, moving.getType(), moving.getId())) {
+            return "gui.clashcraft.place_invalid_spacing";
         }
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || !BuildingBuilder.isTerrainSuitable(mc.level, origin, moving.getType())) {
@@ -2853,24 +2844,6 @@ public class RtsScreen extends Screen {
             rightDragging = false;
             rightDraggedDistance = false;
             if (wasClick) {
-                if (!isOverUi(mouseX, mouseY) && selectedBuildingId != null) {
-                    BuildingInstance selected = ClientVillageData.findBuilding(selectedBuildingId);
-                    if (selected != null && selected.getType() == BuildingType.CANNON
-                            && !selected.isBusy() && selected.getLevel() > 0) {
-                        RtsRaycast.Ray ray = RtsRaycast.screenToWorldRay(mouseX, mouseY, this.width, this.height);
-                        BlockPos target = RtsRaycast.pickGroundForBuilding(ray, BuildingType.CANNON);
-                        if (target != null) {
-                            double dx = target.getX() + 1.5 - (selected.getOrigin().getX() + 1.5);
-                            double dz = target.getZ() + 1.5 - (selected.getOrigin().getZ() + 1.5);
-                            int rotation = Math.abs(dx) > Math.abs(dz)
-                                    ? (dx >= 0.0 ? 3 : 1)
-                                    : (dz >= 0.0 ? 0 : 2);
-                            PacketDistributor.sendToServer(new RotateBuildingPayload(selected.getId(), rotation));
-                            playClick();
-                            return true;
-                        }
-                    }
-                }
                 if (wallDragging) {
                     clearWallDrag();
                 } else if (placingType != null) {

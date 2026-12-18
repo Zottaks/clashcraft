@@ -230,9 +230,9 @@ public enum BuildingType {
             null,
             null,
             List.of(
-                    BuildingLevelStats.defense(1, 1, 150, 0, 6, 3, 14.0, 4.0F, 24, 0.0, false),
-                    BuildingLevelStats.defense(2, 2, 350, 0, 12, 3, 15.0, 6.0F, 22, 0.0, false),
-                    BuildingLevelStats.defense(3, 3, 750, 0, 20, 3, 16.0, 8.5F, 20, 0.0, false)
+                    BuildingLevelStats.defense(1, 1, 150, 0, 6, 3, 14.0, 4.0F, 16, 0.0, false),
+                    BuildingLevelStats.defense(2, 2, 350, 0, 12, 3, 15.0, 6.0F, 16, 0.0, false),
+                    BuildingLevelStats.defense(3, 3, 750, 0, 20, 3, 16.0, 8.5F, 16, 0.0, false)
             )
     ),
     ARCHER_TOWER(
@@ -245,9 +245,9 @@ public enum BuildingType {
             null,
             null,
             List.of(
-                    BuildingLevelStats.defense(1, 1, 200, 0, 7, 5, 19.0, 3.0F, 16, 0.0, true),
-                    BuildingLevelStats.defense(2, 2, 450, 0, 14, 5, 21.0, 4.5F, 14, 0.0, true),
-                    BuildingLevelStats.defense(3, 3, 950, 0, 22, 6, 23.0, 6.5F, 12, 0.0, true)
+                    BuildingLevelStats.defense(1, 1, 200, 0, 7, 5, 19.0, 3.0F, 10, 0.0, true),
+                    BuildingLevelStats.defense(2, 2, 450, 0, 14, 5, 21.0, 4.5F, 10, 0.0, true),
+                    BuildingLevelStats.defense(3, 3, 950, 0, 22, 6, 23.0, 6.5F, 10, 0.0, true)
             )
     ),
     WIZARD_TOWER(
@@ -260,9 +260,9 @@ public enum BuildingType {
             null,
             null,
             List.of(
-                    BuildingLevelStats.defense(1, 1, 350, 100, 9, 5, 13.0, 3.5F, 32, 3.5, true),
-                    BuildingLevelStats.defense(2, 2, 700, 250, 16, 6, 14.0, 5.5F, 30, 3.5, true),
-                    BuildingLevelStats.defense(3, 3, 1300, 500, 25, 6, 15.0, 8.0F, 28, 3.5, true)
+                    BuildingLevelStats.defense(1, 1, 350, 100, 9, 5, 13.0, 3.5F, 26, 3.5, true),
+                    BuildingLevelStats.defense(2, 2, 700, 250, 16, 6, 14.0, 5.5F, 26, 3.5, true),
+                    BuildingLevelStats.defense(3, 3, 1300, 500, 25, 6, 15.0, 8.0F, 26, 3.5, true)
             )
     ),
     MORTAR(
@@ -275,9 +275,27 @@ public enum BuildingType {
             null,
             null,
             List.of(
-                    BuildingLevelStats.defenseWithBlindSpot(1, 1, 300, 0, 8, 3, 6.5, 22.0, 8.0F, 76, 3.2, false),
-                    BuildingLevelStats.defenseWithBlindSpot(2, 2, 650, 0, 15, 3, 6.5, 23.5, 11.0F, 72, 3.4, false),
-                    BuildingLevelStats.defenseWithBlindSpot(3, 3, 1350, 0, 24, 4, 6.5, 25.0, 15.0F, 68, 3.6, false)
+                    BuildingLevelStats.defenseWithBlindSpot(1, 1, 300, 0, 8, 3, 6.5, 22.0, 8.0F, 100, 3.2, false),
+                    BuildingLevelStats.defenseWithBlindSpot(2, 2, 650, 0, 15, 3, 6.5, 23.5, 11.0F, 100, 3.4, false),
+                    BuildingLevelStats.defenseWithBlindSpot(3, 3, 1350, 0, 24, 4, 6.5, 25.0, 15.0F, 100, 3.6, false)
+            )
+    ),
+    AIR_DEFENSE(
+            "air_defense", ShopCategory.DEFENSE, 3, 3, 5, 0xFF38BDF8,
+            () -> Items.FIREWORK_ROCKET, new int[]{0, 0, 1, 1}, null, null,
+            List.of(
+                    BuildingLevelStats.defense(1, 3, 600, 0, 18, 5, 20.0, 6.0F, 20, 0.0, true),
+                    BuildingLevelStats.defense(2, 4, 1100, 0, 28, 5, 22.0, 8.0F, 20, 0.0, true),
+                    BuildingLevelStats.defense(3, 5, 1800, 0, 40, 6, 24.0, 10.0F, 20, 0.0, true)
+            )
+    ),
+    MINE(
+            "mine", ShopCategory.DEFENSE, 1, 1, 1, 0xFFDC2626,
+            () -> Items.TNT, new int[]{0, 2, 4, 6}, null, null,
+            List.of(
+                    BuildingLevelStats.defense(1, 1, 100, 0, 4, 2, 2.0, 7.0F, 80, 2.0, false),
+                    BuildingLevelStats.defense(2, 2, 250, 0, 7, 2, 2.0, 10.0F, 80, 2.0, false),
+                    BuildingLevelStats.defense(3, 3, 500, 0, 12, 3, 2.0, 14.0F, 80, 2.0, false)
             )
     );
 
@@ -432,7 +450,15 @@ public enum BuildingType {
     }
 
     public boolean isDefense() {
-        return this == CANNON || this == ARCHER_TOWER || this == WIZARD_TOWER || this == MORTAR;
+        return this == CANNON || this == ARCHER_TOWER || this == WIZARD_TOWER || this == MORTAR || this == AIR_DEFENSE || this == MINE;
+    }
+
+    public boolean targetsOnlyAir() {
+        return this == AIR_DEFENSE;
+    }
+
+    public boolean isTrap() {
+        return this == MINE;
     }
 
     public boolean isHeroAltar() {
