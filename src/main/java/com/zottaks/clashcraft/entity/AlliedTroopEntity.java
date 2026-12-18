@@ -26,9 +26,13 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
+import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
@@ -62,6 +66,8 @@ public class AlliedTroopEntity extends PathfinderMob {
     private double homeZ;
     private boolean hasHome;
     private int healTicks;
+    private int rageTicks;
+    private int rageCooldown;
 
     public AlliedTroopEntity(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
@@ -73,6 +79,7 @@ public class AlliedTroopEntity extends PathfinderMob {
         return Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 30.0)
                 .add(Attributes.MOVEMENT_SPEED, 0.28)
+                .add(Attributes.ATTACK_DAMAGE, 3.0)
                 .add(Attributes.FOLLOW_RANGE, 96.0)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 0.0);
     }
@@ -169,13 +176,17 @@ public class AlliedTroopEntity extends PathfinderMob {
             hp.setBaseValue(stats.maxHealth());
             this.setHealth(stats.maxHealth());
         }
+        AttributeInstance attack = this.getAttribute(Attributes.ATTACK_DAMAGE);
+        if (attack != null) {
+            attack.setBaseValue(stats.attackDamage());
+        }
         AttributeInstance spd = this.getAttribute(Attributes.MOVEMENT_SPEED);
         if (spd != null) {
             spd.setBaseValue(t.getMoveSpeed());
         }
         AttributeInstance follow = this.getAttribute(Attributes.FOLLOW_RANGE);
         if (follow != null) {
-            follow.setBaseValue(96.0);
+            follow.setBaseValue(t.isHero() ? 24.0 : 96.0);
         }
         AttributeInstance kb = this.getAttribute(Attributes.KNOCKBACK_RESISTANCE);
         if (kb != null) {
@@ -251,7 +262,10 @@ public class AlliedTroopEntity extends PathfinderMob {
         this.goalSelector.addGoal(0, new FloatGoal(this));
         this.goalSelector.addGoal(1, new AttackEnemyBaseGoal(this));
         this.goalSelector.addGoal(2, new GuardCampGoal(this));
+        this.goalSelector.addGoal(3, new MeleeAttackGoal(this, 1.12, true));
         this.goalSelector.addGoal(6, new RandomLookAroundGoal(this));
+        this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
+        this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Monster.class, true));
     }
 
     @Override
@@ -263,12 +277,35 @@ public class AlliedTroopEntity extends PathfinderMob {
             }
             return;
         }
+        if (!this.level().isClientSide && this.level() instanceof ServerLevel sl && getTroopType().isHero()) {
+            if (rageCooldown > 0) rageCooldown--;
+            if (rageTicks > 0) rageTicks--;
+            if (this.getTarget() instanceof Monster && rageCooldown <= 0) {
+                rageTicks = 100;
+                rageCooldown = 400;
+                VillageFx.spawnParticles(sl, ParticleTypes.ANGRY_VILLAGER,
+                        this.getX(), this.getY() + 1.0, this.getZ(), 8, 0.45, 0.55, 0.45, 0.02);
+                VillageFx.playSound(sl, this.getX(), this.getY(), this.getZ(),
+                        SoundEvents.RAID_HORN, SoundSource.HOSTILE, 0.55F, getTroopType() == TroopType.BARBARIAN_KING ? 1.35F : 1.65F);
+            }
+        }
         if (!this.level().isClientSide && ++healTicks >= 40) {
             healTicks = 0;
             if (this.getHealth() < this.getMaxHealth() && this.hasHome && this.distanceToSqr(homeX, homeY, homeZ) < 16.0) {
                 this.heal(2.0F);
             }
         }
+    }
+
+    @Override
+    public boolean doHurtTarget(net.minecraft.world.entity.Entity target) {
+        if (getTroopType().isHero() && rageTicks > 0 && target instanceof Monster) {
+            float damage = (float) this.getAttributeValue(Attributes.ATTACK_DAMAGE) * 1.8F;
+            target.hurt(this.damageSources().mobAttack(this), damage);
+            this.swing(InteractionHand.MAIN_HAND);
+            return true;
+        }
+        return super.doHurtTarget(target);
     }
 
     @Override
@@ -354,6 +391,8 @@ public class AlliedTroopEntity extends PathfinderMob {
     private static final class GuardCampGoal extends Goal {
         private final AlliedTroopEntity troop;
         private int idleTicks;
+        private double patrolX;
+        private double patrolZ;
 
         private GuardCampGoal(AlliedTroopEntity troop) {
             this.troop = troop;
@@ -362,17 +401,30 @@ public class AlliedTroopEntity extends PathfinderMob {
 
         @Override
         public boolean canUse() {
-            return !troop.isBattleAttacker() && troop.hasHome && troop.distanceToSqr(troop.homeX, troop.homeY, troop.homeZ) > 2.25;
+            if (troop.isBattleAttacker() || troop.getTarget() != null || !troop.hasHome) return false;
+            if (troop.getTroopType().isHero() && ++idleTicks % 80 == 0) {
+                double angle = troop.getRandom().nextDouble() * Math.PI * 2.0;
+                double radius = 1.2 + troop.getRandom().nextDouble() * 2.0;
+                patrolX = troop.homeX + Math.cos(angle) * radius;
+                patrolZ = troop.homeZ + Math.sin(angle) * radius;
+                return true;
+            }
+            return troop.distanceToSqr(troop.homeX, troop.homeY, troop.homeZ) > 2.25;
         }
 
         @Override
         public boolean canContinueToUse() {
-            return !troop.isBattleAttacker() && troop.hasHome && troop.distanceToSqr(troop.homeX, troop.homeY, troop.homeZ) > 1.2 && !troop.getNavigation().isDone();
+            return !troop.isBattleAttacker() && troop.getTarget() == null && troop.hasHome && !troop.getNavigation().isDone()
+                    && (troop.getTroopType().isHero()
+                    ? troop.distanceToSqr(patrolX, troop.getY(), patrolZ) > 0.8
+                    : troop.distanceToSqr(troop.homeX, troop.homeY, troop.homeZ) > 1.2);
         }
 
         @Override
         public void start() {
-            troop.getNavigation().moveTo(troop.homeX, troop.homeY, troop.homeZ, 1.05);
+            double tx = troop.getTroopType().isHero() ? patrolX : troop.homeX;
+            double tz = troop.getTroopType().isHero() ? patrolZ : troop.homeZ;
+            troop.getNavigation().moveTo(tx, troop.homeY, tz, 1.05);
         }
 
         @Override
@@ -517,6 +569,7 @@ public class AlliedTroopEntity extends PathfinderMob {
                     TroopLevelStats stats = type.getStats(troop.getTroopLevel());
                     // Slightly tuned building damage so battles finish briskly inside 3 minutes
                     float dmg = stats.attackDamage() * 2.1F;
+                    if (type.isHero() && troop.rageTicks > 0) dmg *= 1.8F;
                     if (type == TroopType.GOBLIN && active.isResourceTarget()) {
                         dmg *= 1.5F;
                     }

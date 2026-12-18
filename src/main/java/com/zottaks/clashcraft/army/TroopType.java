@@ -152,7 +152,7 @@ public enum TroopType {
     }
 
     public int getHousingSpace() {
-        return housingSpace;
+        return isHero() ? 0 : housingSpace;
     }
 
     public boolean isHero() {
@@ -236,7 +236,7 @@ public enum TroopType {
     public static int countUnlockedAt(int barracksLevel) {
         int count = 0;
         for (TroopType t : values()) {
-            if (barracksLevel >= t.requiredBarracksLevel) {
+            if (!t.isHero() && barracksLevel >= t.requiredBarracksLevel) {
                 count++;
             }
         }

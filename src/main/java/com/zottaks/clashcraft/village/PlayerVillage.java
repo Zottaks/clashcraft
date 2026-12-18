@@ -228,6 +228,12 @@ public class PlayerVillage {
         return Collections.unmodifiableMap(armyCounts);
     }
 
+    public boolean hasCompletedHeroAltar(TroopType hero) {
+        BuildingType altar = hero == TroopType.BARBARIAN_KING ? BuildingType.BARBARIAN_KING_ALTAR
+                : hero == TroopType.ARCHER_QUEEN ? BuildingType.ARCHER_QUEEN_ALTAR : null;
+        return altar != null && countCompletedByType(altar) > 0;
+    }
+
     public int getTroopLevel(TroopType type) {
         return Math.max(1, Math.min(type.getMaxLevel(), troopLevels.getOrDefault(type, 1)));
     }

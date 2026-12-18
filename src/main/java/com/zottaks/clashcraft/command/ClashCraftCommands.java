@@ -75,6 +75,23 @@ public final class ClashCraftCommands {
                                                     ), false);
                                                     return 1;
                                                 })))
+                                .then(Commands.literal("dark_elixir")
+                                        .then(Commands.argument("amount", LongArgumentType.longArg(1, 1_000_000))
+                                                .executes(ctx -> {
+                                                    ServerPlayer player = ctx.getSource().getPlayerOrException();
+                                                    long amount = LongArgumentType.getLong(ctx, "amount");
+                                                    VillageSavedData data = VillageSavedData.get(player.serverLevel());
+                                                    PlayerVillage village = data.getOrCreate(player.getUUID());
+                                                    village.addDarkElixirUncapped(amount);
+                                                    data.setDirty();
+                                                    VillageService.syncPlayer(player);
+                                                    ctx.getSource().sendSuccess(() -> Component.translatable(
+                                                            "cmd.clashcraft.give",
+                                                            Component.translatable("gui.clashcraft.dark_elixir"),
+                                                            amount
+                                                    ), false);
+                                                    return 1;
+                                                })))
                                 .then(Commands.literal("emeralds")
                                         .then(Commands.argument("amount", LongArgumentType.longArg(1, 1_000_000))
                                                 .executes(ctx -> {

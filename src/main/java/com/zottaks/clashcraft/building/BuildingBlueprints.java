@@ -203,6 +203,8 @@ public final class BuildingBlueprints {
             case GOLD_STORAGE -> buildGoldStorage(clamped);
             case ELIXIR_STORAGE -> buildElixirStorage(clamped);
             case DARK_ELIXIR_STORAGE -> buildDarkElixirStorage(clamped);
+            case BARBARIAN_KING_ALTAR -> buildHeroAltar(false);
+            case ARCHER_QUEEN_ALTAR -> buildHeroAltar(true);
             case BUILDER_HUT -> buildBuilderHut();
             case BARRACKS -> buildBarracks(clamped);
             case ARMY_CAMP -> buildArmyCamp(clamped);
@@ -530,23 +532,53 @@ public final class BuildingBlueprints {
     // =========================================================================
     private static Canvas buildDarkElixirDrill(int level) {
         Canvas c = new Canvas(5, 7, 5);
-        Block tank = level >= 5 ? Blocks.CRYING_OBSIDIAN : Blocks.PURPLE_STAINED_GLASS;
-        Block frame = level >= 4 ? Blocks.POLISHED_BLACKSTONE_BRICKS : Blocks.DEEPSLATE_BRICKS;
-        c.fill(0, 0, 0, 4, 0, 4, Blocks.BLACKSTONE);
-        c.fill(1, 0, 1, 3, 0, 3, Blocks.DEEPSLATE_TILES);
-        c.corners(0, 1, 0, 4, 2, 4, frame);
-        c.walls(0, 1, 0, 4, 1, 4, frame);
-        c.fill(1, 1, 1, 3, 3, 3, tank);
-        c.clearBox(1, 1, 1, 3, 2, 3);
-        c.fill(1, 1, 1, 3, 1, 3, Blocks.CRYING_OBSIDIAN);
-        c.fill(1, 2, 1, 3, 2, 3, Blocks.PURPLE_STAINED_GLASS);
-        c.set(2, 3, 2, Blocks.AMETHYST_BLOCK);
+        Block stone = level >= 4 ? Blocks.POLISHED_BLACKSTONE_BRICKS : Blocks.DEEPSLATE_BRICKS;
+        Block glass = level >= 5 ? Blocks.PURPLE_STAINED_GLASS : Blocks.TINTED_GLASS;
+        c.fill(0, 0, 0, 4, 0, 4, Blocks.DEEPSLATE_TILES);
+        c.fill(1, 0, 1, 3, 0, 3, Blocks.BLACKSTONE);
+        // squat industrial pump housing with a visible dark-elixir reservoir
+        c.walls(0, 1, 0, 4, 2, 4, stone);
+        c.corners(0, 1, 0, 4, 2, 4, Blocks.POLISHED_BLACKSTONE);
+        c.fill(1, 1, 1, 3, 2, 3, glass);
+        c.clearBox(1, 1, 1, 3, 1, 3);
+        c.fill(1, 1, 1, 3, 1, 3, Blocks.PURPLE_CONCRETE);
+        c.set(2, 2, 2, Blocks.AMETHYST_BLOCK);
+        // raised drill derrick, crossbar and hanging bore
+        c.set(2, 3, 2, Blocks.CRYING_OBSIDIAN);
         c.set(2, 4, 2, Blocks.CHAIN);
-        c.set(2, 5, 2, Blocks.CRYING_OBSIDIAN);
-        c.set(1, 4, 2, Blocks.DEEPSLATE_TILE_STAIRS);
-        c.set(3, 4, 2, Blocks.DEEPSLATE_TILE_STAIRS);
+        c.set(2, 5, 2, Blocks.POINTED_DRIPSTONE);
+        c.set(1, 3, 2, Blocks.POLISHED_BLACKSTONE_BRICK_WALL);
+        c.set(3, 3, 2, Blocks.POLISHED_BLACKSTONE_BRICK_WALL);
+        c.set(1, 4, 2, Blocks.POLISHED_BLACKSTONE_BRICK_WALL);
+        c.set(3, 4, 2, Blocks.POLISHED_BLACKSTONE_BRICK_WALL);
         c.set(0, 2, 2, Blocks.SOUL_LANTERN);
         c.set(4, 2, 2, Blocks.SOUL_LANTERN);
+        if (level >= 3) {
+            c.set(0, 3, 2, Blocks.CHAIN);
+            c.set(4, 3, 2, Blocks.CHAIN);
+            c.set(2, 6, 2, Blocks.IRON_BLOCK);
+        }
+        if (level >= 5) {
+            c.set(0, 1, 0, Blocks.CRYING_OBSIDIAN);
+            c.set(4, 1, 4, Blocks.CRYING_OBSIDIAN);
+            c.set(2, 2, 0, Blocks.PURPLE_STAINED_GLASS);
+            c.set(2, 2, 4, Blocks.PURPLE_STAINED_GLASS);
+        }
+        return c;
+    }
+
+    private static Canvas buildHeroAltar(boolean queen) {
+        Canvas c = new Canvas(3, 4, 3);
+        Block base = queen ? Blocks.POLISHED_DEEPSLATE : Blocks.STONE_BRICKS;
+        Block accent = queen ? Blocks.PINK_TERRACOTTA : Blocks.YELLOW_TERRACOTTA;
+        c.fill(0, 0, 0, 2, 0, 2, base);
+        c.walls(0, 1, 0, 2, 1, 2, queen ? Blocks.PINK_CONCRETE : Blocks.GOLD_BLOCK);
+        c.corners(0, 1, 0, 2, 1, 2, queen ? Blocks.PURPLE_GLAZED_TERRACOTTA : Blocks.CHISELED_STONE_BRICKS);
+        c.fill(1, 1, 1, 1, 1, 1, accent);
+        c.set(1, 2, 1, queen ? Blocks.AMETHYST_BLOCK : Blocks.GOLD_BLOCK);
+        c.set(1, 3, 1, queen ? Blocks.PINK_STAINED_GLASS : Blocks.YELLOW_STAINED_GLASS);
+        c.set(1, 2, 0, queen ? Blocks.PINK_CANDLE : Blocks.YELLOW_CANDLE);
+        c.set(1, 2, 2, queen ? Blocks.PINK_CANDLE : Blocks.YELLOW_CANDLE);
         return c;
     }
 

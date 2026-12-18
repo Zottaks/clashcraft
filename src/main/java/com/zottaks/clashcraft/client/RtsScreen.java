@@ -1189,7 +1189,7 @@ public class RtsScreen extends Screen {
             g.drawString(this.font, Component.translatable("gui.clashcraft.camp_bonus", stats.housingCapacity()), sx, sy, 0xFF7E1594, false);
         } else if (type.isBarracks()) {
             g.drawString(this.font, Component.translatable("gui.clashcraft.barracks_bonus",
-                    TroopType.countUnlockedAt(Math.max(1, b.getLevel())), TroopType.values().length), sx, sy, 0xFF8A5A00, false);
+                    TroopType.countUnlockedAt(Math.max(1, b.getLevel())), TroopType.values().length - 2), sx, sy, 0xFF8A5A00, false);
         } else if (type.isLaboratory()) {
             g.drawString(this.font, Component.translatable("gui.clashcraft.lab_bonus", Math.max(1, b.getLevel()) + 1), sx, sy, 0xFF0E5A8A, false);
         } else if (type.isDefense()) {
@@ -1843,11 +1843,14 @@ public class RtsScreen extends Screen {
             int cx = startX + i * (cardW + cardGap);
             int lv = ClientVillageData.getTroopLevel(t);
             TroopLevelStats st = t.getStats(lv);
-            boolean unlocked = maxBarracks >= t.getRequiredBarracksLevel();
+            boolean unlocked = t.isHero()
+                    ? ClientVillageData.countCompletedByType(t == TroopType.BARBARIAN_KING
+                        ? BuildingType.BARBARIAN_KING_ALTAR : BuildingType.ARCHER_QUEEN_ALTAR) > 0
+                    : maxBarracks >= t.getRequiredBarracksLevel();
             boolean hasRoom = used + qSpace + t.getHousingSpace() <= cap;
             long darkCost = t.getDarkElixirTrainCost();
             boolean afford = ClientVillageData.canAfford(0L, st.trainElixirCost(), 0L, darkCost);
-            boolean canTrain = unlocked && barracksCount > 0 && hasRoom && afford;
+            boolean canTrain = unlocked && (t.isHero() || barracksCount > 0) && hasRoom && afford;
 
             Rect cardRect = new Rect(cx, cardY, cardW, cardH);
             boolean hover = cardRect.contains(mouseX, mouseY);
@@ -1891,8 +1894,10 @@ public class RtsScreen extends Screen {
                     unlocked ? (canTrain ? CocUiStyle.BTN_GREEN : CocUiStyle.BTN_DISABLED) : CocUiStyle.BTN_DISABLED,
                     CocUiStyle.BTN_GREEN_HOVER, bh && canTrain, canTrain);
             if (!unlocked) {
-                CocUiStyle.drawOutlinedCenteredString(g, this.font,
-                        Component.translatable("gui.clashcraft.requires_barracks", t.getRequiredBarracksLevel()),
+                Component requirement = t.isHero()
+                        ? Component.translatable("gui.clashcraft.requires_hero_altar")
+                        : Component.translatable("gui.clashcraft.requires_barracks", t.getRequiredBarracksLevel());
+                CocUiStyle.drawOutlinedCenteredString(g, this.font, requirement,
                         cx + cardW / 2, btn.y + 6, 0xFFFCA5A5);
             } else {
                 Component cost = t.isHero()

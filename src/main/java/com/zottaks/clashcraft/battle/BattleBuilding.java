@@ -44,6 +44,7 @@ public final class BattleBuilding {
             case ARMY_CAMP -> switch (lv) { case 1 -> 125; case 2 -> 175; default -> 230; };
             case LABORATORY -> switch (lv) { case 1 -> 200; case 2 -> 270; default -> 350; };
             case BUILDER_HUT -> 100;
+            case BARBARIAN_KING_ALTAR, ARCHER_QUEEN_ALTAR -> 170;
             case WALL -> switch (lv) { case 1 -> 65; case 2 -> 115; default -> 180; };
             case CANNON -> switch (lv) { case 1 -> 145; case 2 -> 210; default -> 285; };
             case ARCHER_TOWER -> switch (lv) { case 1 -> 130; case 2 -> 190; default -> 260; };

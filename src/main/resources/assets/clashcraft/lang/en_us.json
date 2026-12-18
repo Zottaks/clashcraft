@@ -330,5 +330,13 @@
   "troop.clashcraft.archer_queen.desc": "A powerful ranged hero. Costs 1,500 Dark Elixir to train and stands taller than regular troops.",
   "gui.clashcraft.cost_dark_elixir": "%s Dark Elixir",
   "msg.clashcraft.collected_dark_elixir": "Collected +%s Dark Elixir.",
-  "msg.clashcraft.collected_all_dark": "Collected: +%s gold, +%s elixir, +%s Dark Elixir."
+  "msg.clashcraft.collected_all_dark": "Collected: +%s gold, +%s elixir, +%s Dark Elixir.",
+  "building.clashcraft.barbarian_king_altar": "Barbarian King Altar",
+  "building.clashcraft.barbarian_king_altar.desc": "The Barbarian King rests here and guards your village. Requires Town Hall 4.",
+  "building.clashcraft.archer_queen_altar": "Archer Queen Altar",
+  "building.clashcraft.archer_queen_altar.desc": "The Archer Queen patrols from this altar and defends your village. Requires Town Hall 5.",
+  "gui.clashcraft.dark_elixir": "Dark Elixir",
+  "gui.clashcraft.requires_hero_altar": "Requires Hero Altar",
+  "msg.clashcraft.err.need_hero_altar": "Build and complete this Hero Altar first.",
+  "msg.clashcraft.err.hero_already_owned": "This Hero is already defending your village or training."
 }

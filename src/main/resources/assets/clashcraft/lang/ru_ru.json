@@ -330,5 +330,13 @@
   "troop.clashcraft.archer_queen.desc": "Сильный герой дальнего боя. Обучение стоит 1500 единиц тёмного эликсира; она крупнее обычных войск.",
   "gui.clashcraft.cost_dark_elixir": "%s тёмного эликсира",
   "msg.clashcraft.collected_dark_elixir": "Собрано тёмного эликсира: +%s.",
-  "msg.clashcraft.collected_all_dark": "Собрано: золота +%s, эликсира +%s, тёмного эликсира +%s."
+  "msg.clashcraft.collected_all_dark": "Собрано: золота +%s, эликсира +%s, тёмного эликсира +%s.",
+  "building.clashcraft.barbarian_king_altar": "Алтарь Короля варваров",
+  "building.clashcraft.barbarian_king_altar.desc": "Король варваров отдыхает здесь и защищает деревню. Требуется Ратуша 4 уровня.",
+  "building.clashcraft.archer_queen_altar": "Алтарь Королевы лучниц",
+  "building.clashcraft.archer_queen_altar.desc": "Королева лучниц патрулирует деревню от этого алтаря. Требуется Ратуша 5 уровня.",
+  "gui.clashcraft.dark_elixir": "Тёмный эликсир",
+  "gui.clashcraft.requires_hero_altar": "Нужен алтарь героя",
+  "msg.clashcraft.err.need_hero_altar": "Сначала постройте и завершите этот алтарь героя.",
+  "msg.clashcraft.err.hero_already_owned": "Этот герой уже защищает деревню или обучается."
 }

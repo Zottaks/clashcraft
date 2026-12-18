@@ -122,6 +122,16 @@ public enum BuildingType {
                     new BuildingLevelStats(6, 6, 12500, 0, 82, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 16000L)
             )
     ),
+    BARBARIAN_KING_ALTAR(
+            "barbarian_king_altar", ShopCategory.ARMY, 3, 3, 4, 0xFFD6A23A,
+            () -> Items.GOLDEN_SWORD, new int[]{0, 0, 0, 0, 1, 1, 1}, null, null,
+            List.of(new BuildingLevelStats(1, 4, 45000, 0, 60, 3, 0, 0, 0, 0))
+    ),
+    ARCHER_QUEEN_ALTAR(
+            "archer_queen_altar", ShopCategory.ARMY, 3, 3, 4, 0xFFD35B9A,
+            () -> Items.CROSSBOW, new int[]{0, 0, 0, 0, 1, 1, 1}, null, null,
+            List.of(new BuildingLevelStats(1, 5, 80000, 0, 75, 3, 0, 0, 0, 0))
+    ),
     BUILDER_HUT(
             "builder_hut",
             ShopCategory.RESOURCES,
@@ -410,6 +420,10 @@ public enum BuildingType {
         return this == CANNON || this == ARCHER_TOWER || this == WIZARD_TOWER || this == MORTAR;
     }
 
+    public boolean isHeroAltar() {
+        return this == BARBARIAN_KING_ALTAR || this == ARCHER_QUEEN_ALTAR;
+    }
+
     public boolean isBarracks() {
         return this == BARRACKS;
     }
@@ -423,7 +437,7 @@ public enum BuildingType {
     }
 
     public boolean isArmyBuilding() {
-        return isBarracks() || isArmyCamp() || isLaboratory();
+        return isBarracks() || isArmyCamp() || isLaboratory() || isHeroAltar();
     }
 
     public int getUnlockTownHallLevel() {
