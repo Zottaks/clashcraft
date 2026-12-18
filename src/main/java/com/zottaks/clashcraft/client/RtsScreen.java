@@ -1994,7 +1994,7 @@ public class RtsScreen extends Screen {
                 }));
             }
             if (hover) {
-                Component troopTip = t.isHero()
+                var troopTip = t.isHero()
                         ? Component.translatable("gui.clashcraft.army.hero_altar_tip")
                         : Component.translatable("gui.clashcraft.army.housing_tip", t.getHousingSpace());
                 pendingTooltip = List.of(
