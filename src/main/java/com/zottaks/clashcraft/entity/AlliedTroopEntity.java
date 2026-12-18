@@ -286,7 +286,7 @@ public class AlliedTroopEntity extends PathfinderMob {
                 VillageFx.spawnParticles(sl, ParticleTypes.ANGRY_VILLAGER,
                         this.getX(), this.getY() + 1.0, this.getZ(), 8, 0.45, 0.55, 0.45, 0.02);
                 VillageFx.playSound(sl, this.getX(), this.getY(), this.getZ(),
-                        SoundEvents.RAID_HORN, SoundSource.HOSTILE, 0.55F, getTroopType() == TroopType.BARBARIAN_KING ? 1.35F : 1.65F);
+                        SoundEvents.RAID_HORN.get(), SoundSource.HOSTILE, 0.55F, getTroopType() == TroopType.BARBARIAN_KING ? 1.35F : 1.65F);
             }
         }
         if (!this.level().isClientSide && ++healTicks >= 40) {
