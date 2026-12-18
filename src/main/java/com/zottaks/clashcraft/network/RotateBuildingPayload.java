@@ -10,11 +10,14 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.UUID;
 
-public record RotateBuildingPayload(UUID buildingId) implements CustomPacketPayload {
+public record RotateBuildingPayload(UUID buildingId, int rotation) implements CustomPacketPayload {
     public static final Type<RotateBuildingPayload> TYPE = new Type<>(ClashCraftMod.id("rotate_building"));
     public static final StreamCodec<FriendlyByteBuf, RotateBuildingPayload> STREAM_CODEC = StreamCodec.of(
-            (buf, msg) -> buf.writeUUID(msg.buildingId),
-            buf -> new RotateBuildingPayload(buf.readUUID())
+            (buf, msg) -> {
+                buf.writeUUID(msg.buildingId);
+                buf.writeVarInt(msg.rotation);
+            },
+            buf -> new RotateBuildingPayload(buf.readUUID(), buf.readVarInt())
     );
 
     @Override
@@ -25,7 +28,7 @@ public record RotateBuildingPayload(UUID buildingId) implements CustomPacketPayl
     public static void handle(RotateBuildingPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer player) {
-                VillageService.rotateCannon(player, payload.buildingId());
+                VillageService.rotateCannon(player, payload.buildingId(), payload.rotation());
             }
         });
     }

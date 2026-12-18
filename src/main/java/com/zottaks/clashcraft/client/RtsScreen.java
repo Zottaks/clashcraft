@@ -72,8 +72,7 @@ public class RtsScreen extends Screen {
     private static final ItemStack ICON_SHOP = new ItemStack(Items.CHEST);
     private static final ItemStack ICON_TH = new ItemStack(Items.RED_TERRACOTTA);
     private static final ItemStack ICON_COMPASS = new ItemStack(Items.COMPASS);
-    private static final ItemStack ICON_ROTATE = new ItemStack(Items.CLOCK);
-    private static final ItemStack ICON_MOVE = new ItemStack(Items.IRON_SHOVEL);
+
     private static final ItemStack ICON_SWORD = new ItemStack(Items.IRON_SWORD);
     private static final ItemStack ICON_STAR = new ItemStack(Items.NETHER_STAR);
     private static final ItemStack ICON_INFO = new ItemStack(Items.BOOK);
@@ -112,7 +111,10 @@ public class RtsScreen extends Screen {
     private String ghostErrorKey = null;
 
     private UUID selectedBuildingId = null;
+    private UUID buildingDragCandidateId = null;
     private UUID movingBuildingId = null;
+    private double buildingDragStartX;
+    private double buildingDragStartY;
     private final LinkedHashSet<UUID> selectedWallIds = new LinkedHashSet<>();
     private int selectedWallRowAxis = 0; // 0 = custom/none, 1 = X row, 2 = Z row
     private UUID hoveredBuildingId = null;
@@ -181,6 +183,11 @@ public class RtsScreen extends Screen {
 
     public BuildingType getPlacingType() {
         return isModalOpen() ? null : placingType;
+    }
+
+    public BuildingType getMovingBuildingType() {
+        BuildingInstance moving = isModalOpen() ? null : ClientVillageData.findBuilding(movingBuildingId);
+        return moving == null ? null : moving.getType();
     }
 
     public BlockPos getGhostOrigin() {
@@ -770,6 +777,10 @@ public class RtsScreen extends Screen {
                 : type.getDisplayName());
         int titleY = btnY - (b.isBusy() ? 32 : 16);
         CocUiStyle.drawOutlinedCenteredString(g, this.font, title, centerX, titleY, 0xFFFFFFFF);
+        if (type == BuildingType.CANNON && !b.isBusy()) {
+            g.drawCenteredString(this.font, Component.translatable("gui.clashcraft.cannon.aim_hint"),
+                    centerX, btnY - 29, 0xFFFFE58A);
+        }
 
         // If constructing/upgrading, show crisp CoC progress bar
         if (b.isBusy()) {
@@ -800,12 +811,10 @@ public class RtsScreen extends Screen {
         List<BuildingInstance> allSameLevelWalls = showWallRow ? findAllWallsOfLevel(b.getLevel()) : List.of();
         boolean showWallAll = showWallRow && multiWall && allSameLevelWalls.size() > wallBatch.size();
         boolean showUpgrade = !b.isBusy() && type.isUpgradeable();
-        boolean showRotate = !b.isBusy() && type == BuildingType.CANNON;
-        boolean showMove = !b.isBusy() && b.getLevel() > 0 && type != BuildingType.TOWN_HALL;
         boolean showDemolish = !multiWall;
         int count = 1 + (showCollect ? 1 : 0) + (showArmyBtn ? 1 : 0) + (showLabBtn ? 1 : 0)
-                + (showWallRow ? 1 : 0) + (showWallAll ? 1 : 0) + (showRotate ? 1 : 0)
-                + (showMove ? 1 : 0) + (showUpgrade ? 1 : 0) + (showDemolish ? 1 : 0);
+                + (showWallRow ? 1 : 0) + (showWallAll ? 1 : 0)
+                + (showUpgrade ? 1 : 0) + (showDemolish ? 1 : 0);
         int totalW = count * btnW + (count - 1) * gap;
         int startX = centerX - totalW / 2;
         int bx = startX;
@@ -826,52 +835,6 @@ public class RtsScreen extends Screen {
         }
         uiBounds.add(infoRect);
         bx += btnW + gap;
-
-        if (showRotate) {
-            Rect rotateRect = new Rect(bx, btnY, btnW, btnH);
-            boolean rotateHover = !showInfoPopup && rotateRect.contains(mouseX, mouseY);
-            CocUiStyle.drawGlossyButton(g, rotateRect.x, rotateRect.y, btnW, btnH,
-                    CocUiStyle.BTN_BLUE, CocUiStyle.BTN_BLUE_HOVER, rotateHover, true);
-            g.renderItem(ICON_ROTATE, rotateRect.x + (btnW - 16) / 2, rotateRect.y + 4);
-            Component facing = getCannonFacingLabel(b.getRotation());
-            CocUiStyle.drawOutlinedCenteredString(g, this.font, facing, rotateRect.x + btnW / 2, rotateRect.y + 21, 0xFFFFFFFF);
-            g.drawCenteredString(this.font, Component.translatable("gui.clashcraft.cannon.rotate"),
-                    rotateRect.x + btnW / 2, rotateRect.y + btnH - 12, 0xFFF5F5F5);
-            if (!showInfoPopup) {
-                UUID id = b.getId();
-                dynamicButtons.add(new ClickRegion(rotateRect, true, () -> {
-                    playClick();
-                    PacketDistributor.sendToServer(new RotateBuildingPayload(id));
-                }));
-            }
-            if (rotateHover) {
-                pendingTooltip = List.of(Component.translatable("gui.clashcraft.cannon.rotate_tip"));
-            }
-            uiBounds.add(rotateRect);
-            bx += btnW + gap;
-        }
-
-        if (showMove) {
-            Rect moveRect = new Rect(bx, btnY, btnW, btnH);
-            boolean moveHover = !showInfoPopup && moveRect.contains(mouseX, mouseY);
-            boolean moving = b.getId().equals(movingBuildingId);
-            CocUiStyle.drawGlossyButton(g, moveRect.x, moveRect.y, btnW, btnH,
-                    moving ? CocUiStyle.BTN_GOLD_HOVER : CocUiStyle.BTN_BLUE,
-                    CocUiStyle.BTN_BLUE_HOVER, moveHover || moving, true);
-            g.renderItem(ICON_MOVE, moveRect.x + (btnW - 16) / 2, moveRect.y + 4);
-            g.drawCenteredString(this.font, Component.translatable(moving ? "gui.clashcraft.move_cancel" : "gui.clashcraft.move"),
-                    moveRect.x + btnW / 2, moveRect.y + btnH - 12, 0xFFFFFFFF);
-            UUID id = b.getId();
-            if (!showInfoPopup) {
-                dynamicButtons.add(new ClickRegion(moveRect, true, () -> {
-                    playClick();
-                    movingBuildingId = id.equals(movingBuildingId) ? null : id;
-                }));
-            }
-            if (moveHover) pendingTooltip = List.of(Component.translatable("gui.clashcraft.move_tip"));
-            uiBounds.add(moveRect);
-            bx += btnW + gap;
-        }
 
         // 2. Collect button
         if (showCollect) {
@@ -2120,15 +2083,6 @@ public class RtsScreen extends Screen {
         }
     }
 
-    private static Component getCannonFacingLabel(int rotation) {
-        return Component.translatable(switch (Math.floorMod(rotation, 4)) {
-            case 1 -> "gui.clashcraft.cannon.facing_west";
-            case 2 -> "gui.clashcraft.cannon.facing_north";
-            case 3 -> "gui.clashcraft.cannon.facing_east";
-            default -> "gui.clashcraft.cannon.facing_south";
-        });
-    }
-
     private static String fmtDmg(float v) {
         return v == Math.floor(v) ? String.valueOf((int) v) : String.format("%.1f", v);
     }
@@ -2493,9 +2447,11 @@ public class RtsScreen extends Screen {
             return;
         }
         RtsRaycast.Ray ray = RtsRaycast.screenToWorldRay(mouseX, mouseY, this.width, this.height);
-        if (placingType != null) {
+        BuildingInstance moving = movingBuildingId != null ? ClientVillageData.findBuilding(movingBuildingId) : null;
+        BuildingType ghostType = placingType != null ? placingType : (moving != null ? moving.getType() : null);
+        if (ghostType != null) {
             hoveredBuildingId = null;
-            if (wallDragging && placingType.isWall()) {
+            if (placingType != null && wallDragging && placingType.isWall()) {
                 BlockPos endTile = RtsRaycast.pickTileForWallLine(ray);
                 if (endTile != null) {
                     rebuildWallPreview(endTile);
@@ -2503,8 +2459,10 @@ public class RtsScreen extends Screen {
                 ghostOrigin = endTile;
                 ghostErrorKey = null;
             } else {
-                ghostOrigin = RtsRaycast.pickGroundForBuilding(ray, placingType);
-                ghostErrorKey = ghostOrigin != null ? validatePlacementClient(placingType, ghostOrigin) : null;
+                ghostOrigin = RtsRaycast.pickGroundForBuilding(ray, ghostType);
+                ghostErrorKey = ghostOrigin == null ? null
+                        : (moving != null ? validateMoveClient(moving, ghostOrigin)
+                        : validatePlacementClient(ghostType, ghostOrigin));
             }
         } else {
             ghostOrigin = null;
@@ -2544,6 +2502,33 @@ public class RtsScreen extends Screen {
         }
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || !BuildingBuilder.isTerrainSuitable(mc.level, origin, type)) {
+            return "gui.clashcraft.place_invalid_terrain";
+        }
+        return null;
+    }
+
+    private boolean canMoveBuilding(BuildingInstance building) {
+        return building != null && building.getType() != BuildingType.TOWN_HALL
+                && !building.isBusy() && building.getLevel() > 0;
+    }
+
+    private String validateMoveClient(BuildingInstance moving, BlockPos origin) {
+        if (!ClientVillageData.isInsideBorder(origin, moving.getType())) {
+            return "gui.clashcraft.place_invalid_border";
+        }
+        for (BuildingInstance other : ClientVillageData.getBuildings()) {
+            if (other.getId().equals(moving.getId())) continue;
+            if (other.overlapsFootprint(origin, moving.getType().getSizeX(), moving.getType().getSizeZ())) {
+                return "gui.clashcraft.place_invalid_overlap";
+            }
+            int margin = moving.getType().isWall() && other.getType().isWall()
+                    ? 0 : BuildingInstance.MIN_BUILDING_SPACING;
+            if (other.overlapsFootprint(origin, moving.getType().getSizeX(), moving.getType().getSizeZ(), margin)) {
+                return "gui.clashcraft.place_invalid_spacing";
+            }
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || !BuildingBuilder.isTerrainSuitable(mc.level, origin, moving.getType())) {
             return "gui.clashcraft.place_invalid_terrain";
         }
         return null;
@@ -2767,21 +2752,6 @@ public class RtsScreen extends Screen {
                 return true;
             } else {
                 BuildingInstance hit = RtsRaycast.pickBuilding(ray, ClientVillageData.getBuildings());
-                if (movingBuildingId != null) {
-                    BuildingInstance moving = ClientVillageData.findBuilding(movingBuildingId);
-                    if (moving == null) {
-                        movingBuildingId = null;
-                    } else {
-                        BlockPos destination = RtsRaycast.pickGroundForBuilding(ray, moving.getType());
-                        if (destination != null) {
-                            PacketDistributor.sendToServer(new MoveBuildingPayload(movingBuildingId, destination));
-                            selectedBuildingId = movingBuildingId;
-                            movingBuildingId = null;
-                            playClick();
-                        }
-                        return true;
-                    }
-                }
                 if (hit != null && hit.getType().isWall() && !hit.isBusy() && Screen.hasShiftDown() && selectedBuildingId != null) {
                     BuildingInstance anchor = ClientVillageData.findBuilding(selectedBuildingId);
                     if (anchor != null && anchor.getType().isWall() && anchor.getLevel() == hit.getLevel()) {
@@ -2807,6 +2777,10 @@ public class RtsScreen extends Screen {
                 }
                 clearWallSelection();
                 selectedBuildingId = hit != null ? hit.getId() : null;
+                buildingDragCandidateId = hit != null && canMoveBuilding(hit) ? hit.getId() : null;
+                movingBuildingId = null;
+                buildingDragStartX = mouseX;
+                buildingDragStartY = mouseY;
                 if (hit != null && hit.getType().isWall() && !hit.isBusy()) {
                     selectedWallIds.add(hit.getId());
                 }
@@ -2824,6 +2798,24 @@ public class RtsScreen extends Screen {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            if (buildingDragCandidateId != null) {
+                UUID movingId = movingBuildingId;
+                if (movingId != null && !isOverUi(mouseX, mouseY)) {
+                    BuildingInstance moving = ClientVillageData.findBuilding(movingId);
+                    RtsRaycast.Ray ray = RtsRaycast.screenToWorldRay(mouseX, mouseY, this.width, this.height);
+                    BlockPos destination = moving == null ? null : RtsRaycast.pickGroundForBuilding(ray, moving.getType());
+                    if (destination != null) {
+                        PacketDistributor.sendToServer(new MoveBuildingPayload(movingId, destination));
+                        selectedBuildingId = movingId;
+                        playClick();
+                    }
+                }
+                buildingDragCandidateId = null;
+                movingBuildingId = null;
+                ghostOrigin = null;
+                ghostErrorKey = null;
+                return true;
+            }
             battleDeployHolding = false;
             if (wallDragging && placingType != null && placingType.isWall()) {
                 List<BlockPos> toPlace = new ArrayList<>();
@@ -2861,6 +2853,24 @@ public class RtsScreen extends Screen {
             rightDragging = false;
             rightDraggedDistance = false;
             if (wasClick) {
+                if (!isOverUi(mouseX, mouseY) && selectedBuildingId != null) {
+                    BuildingInstance selected = ClientVillageData.findBuilding(selectedBuildingId);
+                    if (selected != null && selected.getType() == BuildingType.CANNON
+                            && !selected.isBusy() && selected.getLevel() > 0) {
+                        RtsRaycast.Ray ray = RtsRaycast.screenToWorldRay(mouseX, mouseY, this.width, this.height);
+                        BlockPos target = RtsRaycast.pickGroundForBuilding(ray, BuildingType.CANNON);
+                        if (target != null) {
+                            double dx = target.getX() + 1.5 - (selected.getOrigin().getX() + 1.5);
+                            double dz = target.getZ() + 1.5 - (selected.getOrigin().getZ() + 1.5);
+                            int rotation = Math.abs(dx) > Math.abs(dz)
+                                    ? (dx >= 0.0 ? 3 : 1)
+                                    : (dz >= 0.0 ? 0 : 2);
+                            PacketDistributor.sendToServer(new RotateBuildingPayload(selected.getId(), rotation));
+                            playClick();
+                            return true;
+                        }
+                    }
+                }
                 if (wallDragging) {
                     clearWallDrag();
                 } else if (placingType != null) {
@@ -2880,6 +2890,18 @@ public class RtsScreen extends Screen {
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if (isModalOpen() || showInfoPopup) {
+            return true;
+        }
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && buildingDragCandidateId != null) {
+            if (Math.hypot(mouseX - buildingDragStartX, mouseY - buildingDragStartY) > 4.0) {
+                BuildingInstance candidate = ClientVillageData.findBuilding(buildingDragCandidateId);
+                if (canMoveBuilding(candidate)) {
+                    movingBuildingId = buildingDragCandidateId;
+                    RtsRaycast.Ray ray = RtsRaycast.screenToWorldRay(mouseX, mouseY, this.width, this.height);
+                    ghostOrigin = RtsRaycast.pickGroundForBuilding(ray, candidate.getType());
+                    ghostErrorKey = ghostOrigin == null ? null : validateMoveClient(candidate, ghostOrigin);
+                }
+            }
             return true;
         }
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && wallDragging && placingType != null && placingType.isWall()) {
@@ -2954,8 +2976,11 @@ public class RtsScreen extends Screen {
                 cancelPlacement();
                 return true;
             }
-            if (movingBuildingId != null) {
+            if (buildingDragCandidateId != null || movingBuildingId != null) {
+                buildingDragCandidateId = null;
                 movingBuildingId = null;
+                ghostOrigin = null;
+                ghostErrorKey = null;
                 return true;
             }
             if (selectedWallIds.size() > 1) {
@@ -3033,13 +3058,6 @@ public class RtsScreen extends Screen {
             return true;
         }
         if (keyCode == GLFW.GLFW_KEY_R) {
-            BuildingInstance selected = selectedBuildingId != null
-                    ? ClientVillageData.findBuilding(selectedBuildingId) : null;
-            if (selected != null && selected.getType() == BuildingType.CANNON && !selected.isBusy()) {
-                playClick();
-                PacketDistributor.sendToServer(new RotateBuildingPayload(selected.getId()));
-                return true;
-            }
             RtsCameraController.resetAngles();
             return true;
         }

@@ -49,7 +49,8 @@ public final class RtsWorldRenderer {
         UUID selectedId = screen.getSelectedBuildingId();
         Set<UUID> selectedWallIds = screen.getSelectedWallIds();
         UUID hoveredId = screen.getHoveredBuildingId();
-        BuildingType placingType = screen.getPlacingType();
+        BuildingType placingType = screen.getPlacingType() != null
+                ? screen.getPlacingType() : screen.getMovingBuildingType();
         BlockPos ghostOrigin = screen.getGhostOrigin();
         boolean wallDragging = screen.isWallDragging() && placingType != null && placingType.isWall();
         List<BlockPos> wallLine = wallDragging ? screen.getWallPreviewPositions() : List.of();
@@ -297,7 +298,8 @@ public final class RtsWorldRenderer {
                 // 3-block required spacing perimeter for non-wall buildings
                 if (!placingType.isWall()) {
                     double m = BuildingInstance.MIN_BUILDING_SPACING;
-                    boolean spacingBad = ClientVillageData.violatesSpacing(ghostOrigin, placingType);
+                    boolean spacingBad = screen.getMovingBuildingType() == null
+                            ? ClientVillageData.violatesSpacing(ghostOrigin, placingType) : !ghostValid;
                     float sr = spacingBad ? 1.0F : 1.0F;
                     float sg = spacingBad ? 0.2F : 0.9F;
                     float sb = spacingBad ? 0.2F : 0.35F;

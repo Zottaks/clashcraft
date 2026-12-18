@@ -541,7 +541,7 @@ public final class VillageService {
         syncPlayer(player);
     }
 
-    public static void rotateCannon(ServerPlayer player, UUID buildingId) {
+    public static void rotateCannon(ServerPlayer player, UUID buildingId, int rotation) {
         if (BattleService.isInBattle(player.getUUID())) return;
         ServerLevel level = player.serverLevel();
         VillageSavedData data = VillageSavedData.get(level);
@@ -550,7 +550,9 @@ public final class VillageService {
         if (cannon == null || cannon.getType() != BuildingType.CANNON || cannon.isBusy() || cannon.getLevel() <= 0) {
             return;
         }
-        cannon.setRotation(cannon.getRotation() + 1);
+        int targetRotation = Math.floorMod(rotation, 4);
+        if (cannon.getRotation() == targetRotation) return;
+        cannon.setRotation(targetRotation);
         BuildingBuilder.placeCompletedBuildingSilent(level, cannon);
         data.setDirty();
         syncPlayer(player);
