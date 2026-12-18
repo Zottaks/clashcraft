@@ -29,31 +29,39 @@ public final class BalloonTroopModel extends EntityModel<AlliedTroopEntity> {
     public static LayerDefinition createBodyLayer() {
         MeshDefinition mesh = new MeshDefinition();
         PartDefinition root = mesh.getRoot();
-        root.addOrReplaceChild("canopy_top", CubeListBuilder.create().texOffs(0, 0)
-                        .addBox(-5.0F, -23.0F, -5.0F, 10.0F, 6.0F, 10.0F),
+        root.addOrReplaceChild("canopy_crown", CubeListBuilder.create().texOffs(0, 0)
+                        .addBox(-4.0F, -27.0F, -4.0F, 8.0F, 4.0F, 8.0F),
                 PartPose.ZERO);
-        root.addOrReplaceChild("canopy_mid", CubeListBuilder.create().texOffs(16, 0)
-                        .addBox(-7.0F, -18.0F, -7.0F, 14.0F, 9.0F, 14.0F),
+        root.addOrReplaceChild("canopy_upper", CubeListBuilder.create().texOffs(16, 0)
+                        .addBox(-6.0F, -24.0F, -6.0F, 12.0F, 7.0F, 12.0F),
                 PartPose.ZERO);
-        root.addOrReplaceChild("canopy_bottom", CubeListBuilder.create().texOffs(32, 0)
-                        .addBox(-5.0F, -10.0F, -5.0F, 10.0F, 5.0F, 10.0F),
+        root.addOrReplaceChild("canopy_mid", CubeListBuilder.create().texOffs(32, 0)
+                        .addBox(-8.0F, -18.0F, -8.0F, 16.0F, 9.0F, 16.0F),
                 PartPose.ZERO);
-        root.addOrReplaceChild("left_rope", CubeListBuilder.create().texOffs(0, 32)
-                        .addBox(-5.0F, -7.0F, -0.5F, 1.0F, 7.0F, 1.0F),
+        root.addOrReplaceChild("canopy_lower", CubeListBuilder.create().texOffs(0, 16)
+                        .addBox(-6.0F, -10.0F, -6.0F, 12.0F, 6.0F, 12.0F),
                 PartPose.ZERO);
-        root.addOrReplaceChild("right_rope", CubeListBuilder.create().texOffs(4, 32)
-                        .addBox(4.0F, -7.0F, -0.5F, 1.0F, 7.0F, 1.0F),
+        root.addOrReplaceChild("canopy_neck", CubeListBuilder.create().texOffs(32, 16)
+                        .addBox(-4.0F, -5.0F, -4.0F, 8.0F, 4.0F, 8.0F),
                 PartPose.ZERO);
+        root.addOrReplaceChild("rope_left_front", CubeListBuilder.create().texOffs(0, 32)
+                        .addBox(-6.0F, -7.0F, -6.0F, 1.0F, 7.0F, 1.0F), PartPose.ZERO);
+        root.addOrReplaceChild("rope_right_front", CubeListBuilder.create().texOffs(4, 32)
+                        .addBox(5.0F, -7.0F, -6.0F, 1.0F, 7.0F, 1.0F), PartPose.ZERO);
+        root.addOrReplaceChild("rope_left_back", CubeListBuilder.create().texOffs(0, 32)
+                        .addBox(-6.0F, -7.0F, 5.0F, 1.0F, 7.0F, 1.0F), PartPose.ZERO);
+        root.addOrReplaceChild("rope_right_back", CubeListBuilder.create().texOffs(4, 32)
+                        .addBox(5.0F, -7.0F, 5.0F, 1.0F, 7.0F, 1.0F), PartPose.ZERO);
         root.addOrReplaceChild("basket", CubeListBuilder.create().texOffs(16, 32)
                         .addBox(-3.0F, -1.0F, -3.0F, 6.0F, 4.0F, 6.0F),
                 PartPose.ZERO);
-        return LayerDefinition.create(mesh, 64, 64);
+        return LayerDefinition.create(mesh, 128, 64);
     }
 
     @Override
     public void setupAnim(AlliedTroopEntity entity, float limbSwing, float limbSwingAmount,
                           float ageInTicks, float netHeadYaw, float headPitch) {
-        float bob = (float) Math.sin(ageInTicks * 0.08F) * 0.7F;
+        float bob = (float) Math.sin(ageInTicks * 0.045F) * 0.22F;
         root.y = bob;
         root.xRot = 0.0F;
         root.yRot = netHeadYaw * ((float) Math.PI / 180.0F) * 0.15F;

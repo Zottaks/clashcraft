@@ -377,6 +377,12 @@ public final class ArmyService {
         );
     }
 
+    private static Vec3 computeAirCampSlot(BuildingInstance camp) {
+        return new Vec3(camp.getOrigin().getX() + camp.getType().getSizeX() * 0.5,
+                camp.getOrigin().getY() + 1.0,
+                camp.getOrigin().getZ() + camp.getType().getSizeZ() * 0.5);
+    }
+
     private static void spawnTrainedTroopFromBarracks(ServerLevel level, PlayerVillage village, TroopType type) {
         if (type.isHero()) {
             spawnHeroEntity(level, village, type);
@@ -397,7 +403,7 @@ public final class ArmyService {
             return;
         }
         BuildingInstance camp = camps.get(existing.size() % camps.size());
-        Vec3 home = computeCampSlot(camp, existing.size());
+        Vec3 home = type.isAirUnit() ? computeAirCampSlot(camp) : computeCampSlot(camp, existing.size());
         Vec3 spawn = (barracks != null && level.isLoaded(barracks.getOrigin()))
                 ? new Vec3(barracks.getOrigin().getX() + 2.5, barracks.getOrigin().getY() + 1.0, barracks.getOrigin().getZ() + 5.2)
                 : home;
@@ -456,10 +462,17 @@ public final class ArmyService {
             if (cur < want) {
                 present.put(t, cur + 1);
                 e.updateLevel(village.getTroopLevel(t));
+                BuildingInstance assignedCamp = campStillExists
+                        ? camps.stream().filter(c -> c.getId().equals(e.getCampId())).findFirst().orElse(camps.get(0))
+                        : camps.get(kept.size() % camps.size());
+                Vec3 assignedHome = t.isAirUnit()
+                        ? computeAirCampSlot(assignedCamp)
+                        : computeCampSlot(assignedCamp, kept.size());
                 if (!campStillExists) {
-                    BuildingInstance newCamp = camps.get(kept.size() % camps.size());
-                    e.configure(village.getOwnerId(), newCamp.getId(), t, village.getTroopLevel(t),
-                            computeCampSlot(newCamp, kept.size()));
+                    e.configure(village.getOwnerId(), assignedCamp.getId(), t, village.getTroopLevel(t), assignedHome);
+                } else if (t.isAirUnit()) {
+                    // Re-target saved balloons to the middle of their camp so they drift back and hover overhead.
+                    e.setHome(assignedHome);
                 }
                 kept.add(e);
             } else {
@@ -475,10 +488,19 @@ public final class ArmyService {
             for (int i = cur; i < want && slot < MAX_VISIBLE_TROOPS_PER_VILLAGE; i++, slot++) {
                 BuildingInstance camp = camps.get(slot % camps.size());
                 if (!level.isLoaded(camp.getOrigin())) continue;
-                Vec3 home = computeCampSlot(camp, slot);
+                Vec3 home = t.isAirUnit() ? computeAirCampSlot(camp) : computeCampSlot(camp, slot);
+                Vec3 spawn = home;
+                if (t.isAirUnit()) {
+                    BuildingInstance barracks = pickCompletedBarracks(village);
+                    if (barracks != null && level.isLoaded(barracks.getOrigin())) {
+                        spawn = new Vec3(barracks.getOrigin().getX() + 2.5,
+                                barracks.getOrigin().getY() + 2.0,
+                                barracks.getOrigin().getZ() + 2.5);
+                    }
+                }
                 AlliedTroopEntity entity = ModEntities.ALLIED_TROOP.get().create(level);
                 if (entity != null) {
-                    entity.moveTo(home.x, home.y, home.z, level.random.nextFloat() * 360.0F, 0.0F);
+                    entity.moveTo(spawn.x, spawn.y, spawn.z, level.random.nextFloat() * 360.0F, 0.0F);
                     entity.configure(village.getOwnerId(), camp.getId(), t, village.getTroopLevel(t), home);
                     level.addFreshEntity(entity);
                 }

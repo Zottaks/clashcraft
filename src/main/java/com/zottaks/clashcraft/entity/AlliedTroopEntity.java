@@ -124,6 +124,7 @@ public class AlliedTroopEntity extends PathfinderMob {
         setHome(fallbackCenter);
         applyStatsAndGear();
         setNoGravity(troopType.isAirUnit());
+        this.noPhysics = false;
     }
 
     public void configure(UUID ownerId, UUID campId, TroopType troopType, int level, Vec3 homePos) {
@@ -134,6 +135,7 @@ public class AlliedTroopEntity extends PathfinderMob {
         setHome(homePos);
         applyStatsAndGear();
         setNoGravity(troopType.isAirUnit());
+        this.noPhysics = troopType.isAirUnit();
     }
 
     public void updateLevel(int level) {
@@ -269,10 +271,19 @@ public class AlliedTroopEntity extends PathfinderMob {
 
     @Override
     public void tick() {
+        boolean balloon = getTroopType().isAirUnit();
+        boolean campFlight = balloon && battleAttackerId == null && getTarget() == null && hasHome;
+        if (balloon) {
+            setNoGravity(true);
+            this.noPhysics = battleAttackerId == null;
+            if (campFlight) getNavigation().stop();
+        }
         super.tick();
-        if (getTroopType().isAirUnit() && hasHome) {
-            double desiredY = homeY + 2.0;
-            double lift = Math.max(-0.04, Math.min(0.04, (desiredY - getY()) * 0.025));
+        if (campFlight && getTarget() == null && !level().isClientSide) {
+            tickCampBalloonFlight();
+        } else if (balloon && battleAttackerId != null && hasHome) {
+            // Keep battle balloons aloft without the strong vertical bob used by ordinary mobs.
+            double lift = Math.max(-0.012, Math.min(0.012, (homeY + 0.8 - getY()) * 0.008));
             setDeltaMovement(getDeltaMovement().add(0.0, lift, 0.0));
         }
         if (!this.level().isClientSide && this.battleAttackerId != null) {
@@ -298,6 +309,28 @@ public class AlliedTroopEntity extends PathfinderMob {
             if (this.getHealth() < this.getMaxHealth() && this.hasHome && this.distanceToSqr(homeX, homeY, homeZ) < 16.0) {
                 this.heal(2.0F);
             }
+        }
+    }
+
+    private void tickCampBalloonFlight() {
+        getNavigation().stop();
+        double phase = tickCount * 0.025 + getId() * 0.41;
+        Vec3 hoverPoint = new Vec3(
+                homeX + Math.sin(phase) * 0.28,
+                homeY + 2.15 + Math.sin(phase * 0.65) * 0.07,
+                homeZ + Math.cos(phase) * 0.28
+        );
+        Vec3 toHoverPoint = hoverPoint.subtract(position());
+        double distance = toHoverPoint.length();
+        double maxSpeed = getTroopType().getMoveSpeed() * 0.42;
+        Vec3 velocity = distance > 0.08
+                ? toHoverPoint.scale(Math.min(maxSpeed, Math.max(0.025, distance * 0.16)) / distance)
+                : toHoverPoint.scale(0.12);
+        setDeltaMovement(velocity);
+        if (velocity.horizontalDistanceSqr() > 1.0E-5) {
+            float yaw = (float) (Mth.atan2(-velocity.x, velocity.z) * (180.0 / Math.PI));
+            setYRot(Mth.rotLerp(0.12F, getYRot(), yaw));
+            setYHeadRot(getYRot());
         }
     }
 
@@ -405,7 +438,8 @@ public class AlliedTroopEntity extends PathfinderMob {
 
         @Override
         public boolean canUse() {
-            if (troop.isBattleAttacker() || troop.getTarget() != null || !troop.hasHome) return false;
+            if (troop.isBattleAttacker() || troop.getTroopType().isAirUnit()
+                    || troop.getTarget() != null || !troop.hasHome) return false;
             if (troop.getTroopType().isHero() && ++idleTicks % 80 == 0) {
                 double angle = troop.getRandom().nextDouble() * Math.PI * 2.0;
                 double radius = 1.2 + troop.getRandom().nextDouble() * 2.0;
@@ -418,7 +452,8 @@ public class AlliedTroopEntity extends PathfinderMob {
 
         @Override
         public boolean canContinueToUse() {
-            return !troop.isBattleAttacker() && troop.getTarget() == null && troop.hasHome && !troop.getNavigation().isDone()
+            return !troop.isBattleAttacker() && !troop.getTroopType().isAirUnit()
+                    && troop.getTarget() == null && troop.hasHome && !troop.getNavigation().isDone()
                     && (troop.getTroopType().isHero()
                     ? troop.distanceToSqr(patrolX, troop.getY(), patrolZ) > 0.8
                     : troop.distanceToSqr(troop.homeX, troop.homeY, troop.homeZ) > 1.2);
