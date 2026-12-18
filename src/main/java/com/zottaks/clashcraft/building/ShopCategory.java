@@ -6,6 +6,7 @@ public enum ShopCategory {
     ALL("all"),
     RESOURCES("resources"),
     ARMY("army"),
+    HEROES("heroes"),
     DEFENSE("defense"),
     SKINS("skins");
 

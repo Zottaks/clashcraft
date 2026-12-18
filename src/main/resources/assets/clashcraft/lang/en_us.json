@@ -338,5 +338,6 @@
   "gui.clashcraft.dark_elixir": "Dark Elixir",
   "gui.clashcraft.requires_hero_altar": "Requires Hero Altar",
   "msg.clashcraft.err.need_hero_altar": "Build and complete this Hero Altar first.",
-  "msg.clashcraft.err.hero_already_owned": "This Hero is already defending your village or training."
+  "msg.clashcraft.err.hero_already_owned": "This Hero is already defending your village or training.",
+  "gui.clashcraft.shop.cat.heroes": "Heroes"
 }

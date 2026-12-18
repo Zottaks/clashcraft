@@ -528,41 +528,59 @@ public final class BuildingBlueprints {
     }
 
     // =========================================================================
-    // Dark Elixir Drill — deep-slate bore with a sealed violet reservoir.
+    // Dark Elixir Drill — CoC-inspired timber skid, metal pump head and dark reservoir.
     // =========================================================================
     private static Canvas buildDarkElixirDrill(int level) {
         Canvas c = new Canvas(5, 7, 5);
-        Block stone = level >= 4 ? Blocks.POLISHED_BLACKSTONE_BRICKS : Blocks.DEEPSLATE_BRICKS;
-        Block glass = level >= 5 ? Blocks.PURPLE_STAINED_GLASS : Blocks.TINTED_GLASS;
-        c.fill(0, 0, 0, 4, 0, 4, Blocks.DEEPSLATE_TILES);
-        c.fill(1, 0, 1, 3, 0, 3, Blocks.BLACKSTONE);
-        // squat industrial pump housing with a visible dark-elixir reservoir
-        c.walls(0, 1, 0, 4, 2, 4, stone);
-        c.corners(0, 1, 0, 4, 2, 4, Blocks.POLISHED_BLACKSTONE);
-        c.fill(1, 1, 1, 3, 2, 3, glass);
-        c.clearBox(1, 1, 1, 3, 1, 3);
-        c.fill(1, 1, 1, 3, 1, 3, Blocks.PURPLE_CONCRETE);
-        c.set(2, 2, 2, Blocks.AMETHYST_BLOCK);
-        // raised drill derrick, crossbar and hanging bore
-        c.set(2, 3, 2, Blocks.CRYING_OBSIDIAN);
-        c.set(2, 4, 2, Blocks.CHAIN);
-        c.set(2, 5, 2, Blocks.POINTED_DRIPSTONE);
-        c.set(1, 3, 2, Blocks.POLISHED_BLACKSTONE_BRICK_WALL);
-        c.set(3, 3, 2, Blocks.POLISHED_BLACKSTONE_BRICK_WALL);
-        c.set(1, 4, 2, Blocks.POLISHED_BLACKSTONE_BRICK_WALL);
-        c.set(3, 4, 2, Blocks.POLISHED_BLACKSTONE_BRICK_WALL);
-        c.set(0, 2, 2, Blocks.SOUL_LANTERN);
-        c.set(4, 2, 2, Blocks.SOUL_LANTERN);
+        Block wood = level >= 4 ? Blocks.SPRUCE_PLANKS : Blocks.OAK_PLANKS;
+        Block frame = level >= 5 ? Blocks.POLISHED_BLACKSTONE : Blocks.IRON_BLOCK;
+        Block glass = level >= 4 ? Blocks.PURPLE_STAINED_GLASS : Blocks.TINTED_GLASS;
+
+        // The CoC drill reads as a timber-framed pump on a skid, not a stone tower.
+        c.fill(0, 0, 0, 4, 0, 4, Blocks.DEEPSLATE_BRICKS);
+        c.fill(1, 0, 1, 3, 0, 3, wood);
+        c.fill(0, 1, 0, 4, 1, 4, wood);
+        c.corners(0, 1, 0, 4, 3, 4, Blocks.SPRUCE_LOG);
+        c.set(2, 1, 0, Blocks.IRON_BLOCK);
+        c.set(2, 1, 4, Blocks.IRON_BLOCK);
+        c.set(0, 1, 2, Blocks.IRON_BLOCK);
+        c.set(4, 1, 2, Blocks.IRON_BLOCK);
+
+        // Compact dark reservoir with a metal collar and front viewing panel.
+        c.walls(1, 2, 1, 3, 4, 3, frame);
+        c.clearBox(2, 2, 2, 2, 3, 2);
+        c.set(2, 2, 1, glass);
+        c.set(2, 2, 3, glass);
+        c.set(1, 2, 2, glass);
+        c.set(3, 2, 2, glass);
+        c.set(2, 3, 2, Blocks.PURPLE_CONCRETE);
+        c.set(2, 4, 2, Blocks.CRYING_OBSIDIAN);
+        c.slab(2, 4, 1, Blocks.POLISHED_BLACKSTONE_SLAB, SlabType.BOTTOM);
+        c.slab(2, 4, 3, Blocks.POLISHED_BLACKSTONE_SLAB, SlabType.BOTTOM);
+
+        // Visible pump head, crossbar and a narrow bore dropping through the platform.
+        c.set(2, 5, 2, level >= 3 ? Blocks.COPPER_BLOCK : Blocks.IRON_BLOCK);
+        c.set(1, 5, 2, Blocks.CHAIN);
+        c.set(3, 5, 2, Blocks.CHAIN);
+        c.set(2, 4, 0, Blocks.COPPER_BLOCK);
+        c.set(2, 4, 4, Blocks.COPPER_BLOCK);
+        c.set(2, 3, 0, Blocks.CHAIN);
+        c.set(2, 3, 4, Blocks.CHAIN);
+        c.set(2, 2, 0, Blocks.IRON_BARS);
+        c.set(2, 2, 4, Blocks.IRON_BARS);
+        c.set(2, 1, 2, Blocks.POINTED_DRIPSTONE);
+        c.set(0, 2, 2, Blocks.BARREL);
+        c.set(4, 2, 2, Blocks.BARREL);
         if (level >= 3) {
-            c.set(0, 3, 2, Blocks.CHAIN);
-            c.set(4, 3, 2, Blocks.CHAIN);
+            c.set(0, 3, 2, Blocks.COPPER_BLOCK);
+            c.set(4, 3, 2, Blocks.COPPER_BLOCK);
             c.set(2, 6, 2, Blocks.IRON_BLOCK);
         }
         if (level >= 5) {
-            c.set(0, 1, 0, Blocks.CRYING_OBSIDIAN);
-            c.set(4, 1, 4, Blocks.CRYING_OBSIDIAN);
-            c.set(2, 2, 0, Blocks.PURPLE_STAINED_GLASS);
-            c.set(2, 2, 4, Blocks.PURPLE_STAINED_GLASS);
+            c.set(0, 1, 0, Blocks.DARK_OAK_LOG);
+            c.set(4, 1, 4, Blocks.DARK_OAK_LOG);
+            c.set(1, 5, 1, Blocks.POLISHED_BLACKSTONE_BRICKS);
+            c.set(3, 5, 3, Blocks.POLISHED_BLACKSTONE_BRICKS);
         }
         return c;
     }
@@ -638,21 +656,56 @@ public final class BuildingBlueprints {
     // =========================================================================
     // 5. ELIXIR STORAGE (5x5) — rounded glass tank of purple/pink elixir
     // =========================================================================
+    // Dark Elixir Storage — squat dark-violet tank, beveled lid, and timber support feet.
     private static Canvas buildDarkElixirStorage(int level) {
         Canvas c = new Canvas(5, 6, 5);
-        Block frame = level >= 5 ? Blocks.CRYING_OBSIDIAN : Blocks.POLISHED_BLACKSTONE_BRICKS;
-        Block glass = level >= 4 ? Blocks.PURPLE_STAINED_GLASS : Blocks.TINTED_GLASS;
-        c.fill(0, 0, 0, 4, 0, 4, Blocks.BLACKSTONE);
-        c.fill(1, 0, 1, 3, 0, 3, Blocks.DEEPSLATE_TILES);
-        c.walls(0, 1, 0, 4, 3, 4, frame);
-        c.corners(1, 1, 1, 3, 3, 3, glass);
-        c.clearBox(1, 1, 1, 3, 2, 3);
-        c.fill(1, 1, 1, 3, 1, 3, Blocks.CRYING_OBSIDIAN);
-        c.fill(1, 2, 1, 3, 2, 3, glass);
-        c.set(2, 3, 2, Blocks.SCULK_CATALYST);
-        c.slab(2, 4, 2, Blocks.POLISHED_BLACKSTONE_SLAB, SlabType.BOTTOM);
-        c.set(0, 3, 2, Blocks.SOUL_LANTERN);
-        c.set(4, 3, 2, Blocks.SOUL_LANTERN);
+        Block tank = level >= 4 ? Blocks.PURPLE_STAINED_GLASS : Blocks.TINTED_GLASS;
+        Block trim = level >= 5 ? Blocks.CRYING_OBSIDIAN : Blocks.POLISHED_BLACKSTONE;
+        Block wood = level >= 3 ? Blocks.SPRUCE_PLANKS : Blocks.OAK_PLANKS;
+
+        // Short timber skid and four feet support the squat, rounded vault silhouette.
+        c.fill(0, 0, 0, 4, 0, 4, Blocks.POLISHED_BLACKSTONE_BRICKS);
+        c.fill(1, 0, 1, 3, 0, 3, wood);
+        c.set(0, 0, 0, Blocks.SPRUCE_LOG);
+        c.set(4, 0, 0, Blocks.SPRUCE_LOG);
+        c.set(0, 0, 4, Blocks.SPRUCE_LOG);
+        c.set(4, 0, 4, Blocks.SPRUCE_LOG);
+        c.set(0, 1, 0, Blocks.SPRUCE_FENCE);
+        c.set(4, 1, 0, Blocks.SPRUCE_FENCE);
+        c.set(0, 1, 4, Blocks.SPRUCE_FENCE);
+        c.set(4, 1, 4, Blocks.SPRUCE_FENCE);
+
+        // A dark, near-cylindrical glass tank: black corner casing, violet windows, liquid core.
+        c.corners(1, 1, 1, 3, 3, 3, trim);
+        c.set(2, 1, 1, tank);
+        c.set(2, 1, 3, tank);
+        c.set(1, 1, 2, tank);
+        c.set(3, 1, 2, tank);
+        c.set(2, 2, 1, tank);
+        c.set(2, 2, 3, tank);
+        c.set(1, 2, 2, tank);
+        c.set(3, 2, 2, tank);
+        c.set(2, 3, 1, tank);
+        c.set(2, 3, 3, tank);
+        c.set(1, 3, 2, tank);
+        c.set(3, 3, 2, tank);
+        c.fill(2, 1, 2, 2, 2, 2, Blocks.PURPLE_CONCRETE);
+        c.set(2, 3, 2, Blocks.PURPLE_STAINED_GLASS);
+
+        // Heavy domed lid with the characteristic square fill hatch.
+        c.fill(1, 4, 1, 3, 4, 3, trim);
+        c.set(2, 4, 2, Blocks.PURPLE_STAINED_GLASS);
+        c.slab(1, 4, 2, Blocks.POLISHED_BLACKSTONE_SLAB, SlabType.BOTTOM);
+        c.slab(3, 4, 2, Blocks.POLISHED_BLACKSTONE_SLAB, SlabType.BOTTOM);
+        c.slab(2, 4, 1, Blocks.POLISHED_BLACKSTONE_SLAB, SlabType.BOTTOM);
+        c.slab(2, 4, 3, Blocks.POLISHED_BLACKSTONE_SLAB, SlabType.BOTTOM);
+        if (level >= 3) {
+            c.set(0, 2, 2, Blocks.CHAIN);
+            c.set(4, 2, 2, Blocks.CHAIN);
+            c.set(2, 5, 2, Blocks.IRON_TRAPDOOR);
+        } else {
+            c.set(2, 5, 2, Blocks.POLISHED_BLACKSTONE);
+        }
         return c;
     }
 

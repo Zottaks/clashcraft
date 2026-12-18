@@ -123,12 +123,12 @@ public enum BuildingType {
             )
     ),
     BARBARIAN_KING_ALTAR(
-            "barbarian_king_altar", ShopCategory.ARMY, 3, 3, 4, 0xFFD6A23A,
+            "barbarian_king_altar", ShopCategory.HEROES, 3, 3, 4, 0xFFD6A23A,
             () -> Items.GOLDEN_SWORD, new int[]{0, 0, 0, 0, 1, 1, 1}, null, null,
             List.of(new BuildingLevelStats(1, 4, 45000, 0, 60, 3, 0, 0, 0, 0))
     ),
     ARCHER_QUEEN_ALTAR(
-            "archer_queen_altar", ShopCategory.ARMY, 3, 3, 4, 0xFFD35B9A,
+            "archer_queen_altar", ShopCategory.HEROES, 3, 3, 4, 0xFFD35B9A,
             () -> Items.CROSSBOW, new int[]{0, 0, 0, 0, 1, 1, 1}, null, null,
             List.of(new BuildingLevelStats(1, 5, 80000, 0, 75, 3, 0, 0, 0, 0))
     ),

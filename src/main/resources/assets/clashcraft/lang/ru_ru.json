@@ -338,5 +338,6 @@
   "gui.clashcraft.dark_elixir": "Тёмный эликсир",
   "gui.clashcraft.requires_hero_altar": "Нужен алтарь героя",
   "msg.clashcraft.err.need_hero_altar": "Сначала постройте и завершите этот алтарь героя.",
-  "msg.clashcraft.err.hero_already_owned": "Этот герой уже защищает деревню или обучается."
+  "msg.clashcraft.err.hero_already_owned": "Этот герой уже защищает деревню или обучается.",
+  "gui.clashcraft.shop.cat.heroes": "Герои"
 }
