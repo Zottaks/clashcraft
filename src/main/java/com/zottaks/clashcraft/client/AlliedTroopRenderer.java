@@ -6,6 +6,8 @@ import com.zottaks.clashcraft.army.TroopType;
 import com.zottaks.clashcraft.entity.AlliedTroopEntity;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelLayers;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
@@ -21,9 +23,11 @@ public class AlliedTroopRenderer extends HumanoidMobRenderer<AlliedTroopEntity, 
     private static final ResourceLocation TEX_WIZARD = ClashCraftMod.id("textures/entity/wizard.png");
     private static final ResourceLocation TEX_BARBARIAN_KING = ClashCraftMod.id("textures/entity/barbarian_king.png");
     private static final ResourceLocation TEX_ARCHER_QUEEN = ClashCraftMod.id("textures/entity/archer_queen.png");
+    private final BalloonTroopRenderer balloonRenderer;
 
     public AlliedTroopRenderer(EntityRendererProvider.Context context) {
         super(context, new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER)), 0.48F);
+        this.balloonRenderer = new BalloonTroopRenderer(context);
         this.addLayer(new HumanoidArmorLayer<>(this,
                 new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
                 new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)),
@@ -38,6 +42,16 @@ public class AlliedTroopRenderer extends HumanoidMobRenderer<AlliedTroopEntity, 
         if (s != 1.0F) {
             poseStack.scale(s, s, s);
         }
+    }
+
+    @Override
+    public void render(AlliedTroopEntity entity, float entityYaw, float partialTick, PoseStack poseStack,
+                       MultiBufferSource buffer, int packedLight) {
+        if (entity.getTroopType().isAirUnit()) {
+            balloonRenderer.render(entity, entityYaw, partialTick, poseStack, buffer, packedLight);
+            return;
+        }
+        super.render(entity, entityYaw, partialTick, poseStack, buffer, packedLight);
     }
 
     @Override

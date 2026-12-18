@@ -15,12 +15,17 @@ public class ClashCraftClient {
     public ClashCraftClient(IEventBus modEventBus) {
         modEventBus.addListener(this::onRegisterKeyMappings);
         modEventBus.addListener(this::onRegisterRenderers);
+        modEventBus.addListener(this::onRegisterLayerDefinitions);
         NeoForge.EVENT_BUS.register(RtsClientEvents.class);
         NeoForge.EVENT_BUS.addListener(RtsWorldRenderer::onRenderLevelStage);
     }
 
     private void onRegisterKeyMappings(RegisterKeyMappingsEvent event) {
         event.register(ClashCraftKeyMappings.TOGGLE_RTS);
+    }
+
+    private void onRegisterLayerDefinitions(EntityRenderersEvent.RegisterLayerDefinitions event) {
+        event.registerLayerDefinition(BalloonTroopModel.LAYER, BalloonTroopModel::createBodyLayer);
     }
 
     private void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {

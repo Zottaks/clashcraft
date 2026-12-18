@@ -214,7 +214,7 @@ public final class BuildingBlueprints {
             case ARCHER_TOWER -> buildArcherTower(clamped);
             case WIZARD_TOWER -> buildWizardTower(clamped);
             case MORTAR -> buildMortar(clamped);
-            case AIR_DEFENSE -> buildArcherTower(clamped);
+            case AIR_DEFENSE -> buildAirDefense(clamped);
             case MINE -> buildMine();
         };
         if (clamped >= 4) addHighLevelCrest(canvas, type, clamped);
@@ -1169,6 +1169,24 @@ public final class BuildingBlueprints {
     // =========================================================================
     // 14. MORTAR (3x3, Lv1-3) — CoC heavy stone bowl & upward-facing iron tube
     // =========================================================================
+    private static Canvas buildAirDefense(int level) {
+        Canvas c = new Canvas(3, 7, 3);
+        Block base = level >= 3 ? Blocks.CUT_COPPER : Blocks.STONE_BRICKS;
+        for (int x = 0; x < 3; x++) {
+            for (int z = 0; z < 3; z++) c.set(x, 0, z, base);
+        }
+        c.set(0, 1, 0, Blocks.IRON_BLOCK);
+        c.set(2, 1, 0, Blocks.IRON_BLOCK);
+        c.set(0, 1, 2, Blocks.IRON_BLOCK);
+        c.set(2, 1, 2, Blocks.IRON_BLOCK);
+        for (int y = 1; y <= 3; y++) c.set(1, y, 1, y == 3 ? Blocks.AMETHYST_BLOCK : Blocks.COPPER_BLOCK);
+        c.set(1, 4, 1, Blocks.LIGHTNING_ROD);
+        c.set(1, 5, 1, Blocks.LIGHTNING_ROD);
+        c.set(0, 2, 1, Blocks.LIGHTNING_ROD);
+        c.set(2, 2, 1, Blocks.LIGHTNING_ROD);
+        return c;
+    }
+
     private static Canvas buildMine() {
         Canvas c = new Canvas(1, 2, 1);
         c.set(0, 0, 0, Blocks.TNT);
