@@ -100,6 +100,7 @@ public class RtsScreen extends Screen {
     private Rect achPanelRect = null;
 
     private boolean armyOpen = false;
+    private boolean armyHeroesTab = false;
     private Rect armyPanelRect = null;
 
     private boolean labOpen = false;
@@ -1730,6 +1731,7 @@ public class RtsScreen extends Screen {
 
     private void openArmy() {
         closeAllModals();
+        this.armyHeroesTab = false;
         this.armyOpen = true;
         this.showInfoPopup = false;
         cancelPlacement();
@@ -1748,10 +1750,14 @@ public class RtsScreen extends Screen {
     private void renderArmyModal(GuiGraphics g, int mouseX, int mouseY) {
         g.fill(0, 0, this.width, this.height, 0x88000000);
         long nowTick = ClientVillageData.getEstimatedServerTick();
-        TroopType[] troops = TroopType.values();
+        TroopType[] allTroops = TroopType.values();
+        TroopType[] troops = java.util.Arrays.stream(allTroops)
+                .filter(t -> t.isHero() == armyHeroesTab)
+                .toArray(TroopType[]::new);
         int cardGap = troops.length > 4 ? 6 : 8;
         int availW = Math.max(240, this.width - 44);
-        int cardW = Math.max(60, Math.min(112, (availW - 24 - cardGap * (troops.length - 1)) / troops.length));
+        int maxCardW = armyHeroesTab ? 180 : 112;
+        int cardW = Math.max(60, Math.min(maxCardW, (availW - 24 - cardGap * (troops.length - 1)) / troops.length));
         int pw = Math.min(this.width - 16, cardW * troops.length + cardGap * (troops.length - 1) + 24);
         int ph = Math.min(this.height - 28, 294);
         int px = (this.width - pw) / 2;
@@ -1784,11 +1790,36 @@ public class RtsScreen extends Screen {
             armyOpen = false;
         }));
 
-        // 1. Active training queue bar
         int qx = px + 14;
-        int qy = py + 40;
         int qw = pw - 28;
-        int qh = 34;
+        Rect troopsTab = new Rect(qx, py + 33, 96, 20);
+        Rect heroesTab = new Rect(qx + 101, py + 33, 96, 20);
+        boolean troopsTabHover = troopsTab.contains(mouseX, mouseY);
+        boolean heroesTabHover = heroesTab.contains(mouseX, mouseY);
+        CocUiStyle.drawGlossyButton(g, troopsTab.x, troopsTab.y, troopsTab.w, troopsTab.h,
+                armyHeroesTab ? CocUiStyle.BTN_DISABLED : CocUiStyle.BTN_GREEN,
+                CocUiStyle.BTN_GREEN_HOVER, troopsTabHover && !armyHeroesTab, !armyHeroesTab);
+        CocUiStyle.drawOutlinedCenteredString(g, this.font,
+                Component.translatable("gui.clashcraft.army.tab_troops"),
+                troopsTab.x + troopsTab.w / 2, troopsTab.y + 6, 0xFFFFFFFF);
+        CocUiStyle.drawGlossyButton(g, heroesTab.x, heroesTab.y, heroesTab.w, heroesTab.h,
+                armyHeroesTab ? CocUiStyle.BTN_GREEN : CocUiStyle.BTN_DISABLED,
+                CocUiStyle.BTN_GREEN_HOVER, heroesTabHover && armyHeroesTab, armyHeroesTab);
+        CocUiStyle.drawOutlinedCenteredString(g, this.font,
+                Component.translatable("gui.clashcraft.army.tab_heroes"),
+                heroesTab.x + heroesTab.w / 2, heroesTab.y + 6, 0xFFFFFFFF);
+        dynamicButtons.add(new ClickRegion(troopsTab, true, () -> {
+            playClick();
+            armyHeroesTab = false;
+        }));
+        dynamicButtons.add(new ClickRegion(heroesTab, true, () -> {
+            playClick();
+            armyHeroesTab = true;
+        }));
+
+        // 1. Active training queue bar
+        int qy = py + 58;
+        int qh = 30;
         CocUiStyle.drawRoundedBox(g, qx, qy, qw, qh, CocUiStyle.SHOP_BODY_INNER, 0xFF7D6B52);
         List<TroopType> queue = ClientVillageData.getTrainingQueue();
         if (queue.isEmpty()) {
@@ -1799,7 +1830,7 @@ public class RtsScreen extends Screen {
             float prog = ClientVillageData.getTrainingProgress(nowTick);
             int remSec = (int) Math.ceil(ClientVillageData.getTrainingRemainingTicks(nowTick) / 20.0);
             int cx = qx + 6;
-            for (TroopType t : troops) {
+            for (TroopType t : allTroops) {
                 int qc = ClientVillageData.getQueuedCount(t);
                 if (qc <= 0) continue;
                 String label = "×" + qc + (t == head ? " " + remSec + "s" : "");
@@ -1838,21 +1869,32 @@ public class RtsScreen extends Screen {
             int cx = startX + i * (cardW + cardGap);
             int lv = ClientVillageData.getTroopLevel(t);
             TroopLevelStats st = t.getStats(lv);
+            BuildingType altarType = t == TroopType.BARBARIAN_KING
+                    ? BuildingType.BARBARIAN_KING_ALTAR : BuildingType.ARCHER_QUEEN_ALTAR;
+            BuildingInstance heroAltar = t.isHero() ? ClientVillageData.getBuildings().stream()
+                    .filter(building -> building.getType() == altarType).findFirst().orElse(null) : null;
+            BuildingLevelStats heroAltarNext = heroAltar != null ? heroAltar.getNextStats() : null;
             boolean unlocked = t.isHero()
-                    ? ClientVillageData.countCompletedByType(t == TroopType.BARBARIAN_KING
-                        ? BuildingType.BARBARIAN_KING_ALTAR : BuildingType.ARCHER_QUEEN_ALTAR) > 0
+                    ? heroAltar != null && heroAltar.getLevel() > 0
                     : maxBarracks >= t.getRequiredBarracksLevel();
             boolean hasRoom = used + qSpace + t.getHousingSpace() <= cap;
             long darkCost = t.getDarkElixirTrainCost();
             boolean afford = ClientVillageData.canAfford(0L, st.trainElixirCost(), 0L, darkCost);
             boolean canTrain = !t.isHero() && unlocked && barracksCount > 0 && hasRoom && afford;
+            boolean heroCanUpgrade = t.isHero() && heroAltar != null && !heroAltar.isBusy()
+                    && heroAltarNext != null
+                    && ClientVillageData.getTownHallLevel() >= heroAltarNext.requiredTownHallLevel()
+                    && ClientVillageData.getBuildersFree() > 0
+                    && ClientVillageData.canAfford(heroAltarNext.goldCost(), heroAltarNext.elixirCost(),
+                            0L, heroAltarNext.darkElixirCost());
+            boolean canAction = t.isHero() ? heroCanUpgrade : canTrain;
 
             Rect cardRect = new Rect(cx, cardY, cardW, cardH);
             boolean hover = cardRect.contains(mouseX, mouseY);
             CocUiStyle.drawRoundedGradient(g, cx, cardY, cardW, cardH,
                     unlocked ? (hover ? 0xFFFFFFFF : CocUiStyle.CARD_BG_TOP) : CocUiStyle.CARD_BG_LOCKED,
                     unlocked ? CocUiStyle.CARD_BG_BOT : 0xFFB8B0A4,
-                    hover && canTrain ? 0xFFD98B0A : 0xFF4A3621);
+                    hover && canAction ? 0xFFD98B0A : 0xFF4A3621);
 
             int stageH = Math.max(44, cardH - 86);
             CocUiStyle.drawRoundedGradient(g, cx + 6, cardY + 6, cardW - 12, stageH,
@@ -1866,7 +1908,7 @@ public class RtsScreen extends Screen {
             String lvTxt = String.valueOf(lv);
             g.fill(cx + 8, cardY + 8, cx + 20, cardY + 19, 0xCC1E1B18);
             g.drawString(this.font, lvTxt, cx + 11, cardY + 10, 0xFFFFE04A, false);
-            String spTxt = t.getHousingSpace() + "";
+            String spTxt = t.isHero() ? "★" : String.valueOf(t.getHousingSpace());
             g.fill(cx + cardW - 21, cardY + 8, cx + cardW - 8, cardY + 19, 0xCC1E1B18);
             g.drawString(this.font, spTxt, cx + cardW - 17, cardY + 10, 0xFF7DD3FC, false);
 
@@ -1883,27 +1925,68 @@ public class RtsScreen extends Screen {
                 int trainSec = ClientVillageData.getScaledTrainingSeconds(t);
                 Component timeLine = ClientVillageData.formatDuration(trainSec);
                 g.drawString(this.font, timeLine, cx + (cardW - this.font.width(timeLine)) / 2, ny + 23, 0xFF0E5A8A, false);
+            } else if (heroAltar == null) {
+                Component status = Component.translatable("gui.clashcraft.requires_hero_altar");
+                g.drawString(this.font, status, cx + (cardW - this.font.width(status)) / 2, ny + 23, 0xFF991B1B, false);
+            } else if (heroAltar.isBusy()) {
+                int remaining = (int) Math.ceil(heroAltar.getRemainingTicks(nowTick) / 20.0);
+                Component status = Component.translatable("gui.clashcraft.army.hero_training",
+                        ClientVillageData.formatDuration(remaining));
+                g.drawString(this.font, status, cx + (cardW - this.font.width(status)) / 2, ny + 23, 0xFF0E5A8A, false);
+                int barX = cx + 10;
+                int barY = ny + 35;
+                int barW = cardW - 20;
+                g.fill(barX, barY, barX + barW, barY + 4, 0xFF334155);
+                g.fill(barX, barY, barX + Math.round(barW * heroAltar.getProgress(nowTick)), barY + 4, 0xFF38BDF8);
+            } else {
+                Component status = Component.translatable("gui.clashcraft.army.hero_ready");
+                g.drawString(this.font, status, cx + (cardW - this.font.width(status)) / 2, ny + 23, 0xFF15803D, false);
             }
 
             Rect btn = new Rect(cx + 6, cardY + cardH - 28, cardW - 12, 22);
             boolean bh = btn.contains(mouseX, mouseY);
             CocUiStyle.drawGlossyButton(g, btn.x, btn.y, btn.w, btn.h,
-                    unlocked ? (canTrain ? CocUiStyle.BTN_GREEN : CocUiStyle.BTN_DISABLED) : CocUiStyle.BTN_DISABLED,
-                    CocUiStyle.BTN_GREEN_HOVER, bh && canTrain, canTrain);
-            if (!unlocked) {
-                Component requirement = t.isHero()
-                        ? Component.translatable("gui.clashcraft.requires_hero_altar")
-                        : Component.translatable("gui.clashcraft.requires_barracks", t.getRequiredBarracksLevel());
-                CocUiStyle.drawOutlinedCenteredString(g, this.font, requirement,
-                        cx + cardW / 2, btn.y + 6, 0xFFFCA5A5);
+                    canAction ? CocUiStyle.BTN_GREEN : CocUiStyle.BTN_DISABLED,
+                    CocUiStyle.BTN_GREEN_HOVER, bh && canAction, canAction);
+            Component actionLabel;
+            int actionColor;
+            if (t.isHero()) {
+                if (!unlocked) {
+                    actionLabel = Component.translatable("gui.clashcraft.requires_hero_altar");
+                    actionColor = 0xFFFCA5A5;
+                } else if (heroAltar.isBusy()) {
+                    actionLabel = Component.translatable("gui.clashcraft.army.hero_upgrading");
+                    actionColor = 0xFFE2E8F0;
+                } else if (heroAltarNext == null) {
+                    actionLabel = Component.translatable("gui.clashcraft.max_level");
+                    actionColor = 0xFFFFE04A;
+                } else if (ClientVillageData.getTownHallLevel() < heroAltarNext.requiredTownHallLevel()) {
+                    actionLabel = Component.translatable("gui.clashcraft.requires_th", heroAltarNext.requiredTownHallLevel());
+                    actionColor = 0xFFFCA5A5;
+                } else if (ClientVillageData.getBuildersFree() <= 0) {
+                    actionLabel = Component.translatable("gui.clashcraft.place_invalid_builders");
+                    actionColor = 0xFFFCA5A5;
+                } else {
+                    actionLabel = formatCost(heroAltarNext.goldCost(), heroAltarNext.elixirCost(),
+                            0L, heroAltarNext.darkElixirCost());
+                    actionColor = ClientVillageData.canAfford(heroAltarNext.goldCost(), heroAltarNext.elixirCost(),
+                            0L, heroAltarNext.darkElixirCost()) ? 0xFFF5D0FE : 0xFFFF8A8A;
+                }
+            } else if (!unlocked) {
+                actionLabel = Component.translatable("gui.clashcraft.requires_barracks", t.getRequiredBarracksLevel());
+                actionColor = 0xFFFCA5A5;
             } else {
-                Component cost = t.isHero()
-                        ? Component.translatable("gui.clashcraft.hero_from_altar")
-                        : Component.translatable("gui.clashcraft.cost_elixir", st.trainElixirCost());
-                CocUiStyle.drawOutlinedCenteredString(g, this.font, cost, cx + cardW / 2, btn.y + 6,
-                        t.isHero() ? 0xFF365314 : (!hasRoom ? 0xFFFCA5A5 : (afford ? 0xFFF5D0FE : 0xFFFF8A8A)));
+                actionLabel = Component.translatable("gui.clashcraft.cost_elixir", st.trainElixirCost());
+                actionColor = !hasRoom ? 0xFFFCA5A5 : (afford ? 0xFFF5D0FE : 0xFFFF8A8A);
             }
-            if (unlocked && !t.isHero()) {
+            CocUiStyle.drawOutlinedCenteredString(g, this.font, actionLabel, cx + cardW / 2, btn.y + 6, actionColor);
+            if (t.isHero() && heroCanUpgrade) {
+                UUID altarId = heroAltar.getId();
+                dynamicButtons.add(new ClickRegion(btn, true, () -> {
+                    playClick();
+                    PacketDistributor.sendToServer(new UpgradeBuildingPayload(altarId));
+                }));
+            } else if (!t.isHero() && canTrain) {
                 TroopType target = t;
                 dynamicButtons.add(new ClickRegion(btn, true, () -> {
                     playClick();
@@ -1911,11 +1994,14 @@ public class RtsScreen extends Screen {
                 }));
             }
             if (hover) {
+                Component troopTip = t.isHero()
+                        ? Component.translatable("gui.clashcraft.army.hero_altar_tip")
+                        : Component.translatable("gui.clashcraft.army.housing_tip", t.getHousingSpace());
                 pendingTooltip = List.of(
                         t.getDisplayName().copy().withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
                                 .append(Component.literal(" (Lv." + lv + ")").withStyle(ChatFormatting.YELLOW)),
                         t.getDescription().copy().withStyle(ChatFormatting.GRAY),
-                        Component.translatable("gui.clashcraft.army.housing_tip", t.getHousingSpace()).withStyle(ChatFormatting.AQUA)
+                        troopTip.withStyle(ChatFormatting.AQUA)
                 );
             }
         }
@@ -1931,20 +2017,24 @@ public class RtsScreen extends Screen {
             int cnt = ClientVillageData.getTroopCount(t);
             if (cnt <= 0) continue;
             anyReady = true;
-            String txt = "×" + cnt + " −";
+            String txt = t.isHero() ? "×" + cnt : "×" + cnt + " −";
             int cw = 22 + this.font.width(txt) + 6;
             Rect rc = new Rect(rx, ry + 3, cw, 20);
             boolean rh = rc.contains(mouseX, mouseY);
             CocUiStyle.drawRoundedBox(g, rc.x, rc.y, rc.w, rc.h, rh ? 0xFFFECACA : 0xFFFFF8E8, 0xFF5C4730);
             g.renderItem(t.getIcon(), rc.x + 2, rc.y + 2);
             g.drawString(this.font, txt, rc.x + 20, rc.y + 6, rh ? 0xFF991B1B : CocUiStyle.TEXT_DARK, false);
-            TroopType dismissTarget = t;
-            dynamicButtons.add(new ClickRegion(rc, true, () -> {
-                playClick();
-                PacketDistributor.sendToServer(new DismissTroopPayload(dismissTarget));
-            }));
+            if (!t.isHero()) {
+                TroopType dismissTarget = t;
+                dynamicButtons.add(new ClickRegion(rc, true, () -> {
+                    playClick();
+                    PacketDistributor.sendToServer(new DismissTroopPayload(dismissTarget));
+                }));
+            }
             if (rh) {
-                pendingTooltip = List.of(Component.translatable("gui.clashcraft.army.dismiss_tip").withStyle(ChatFormatting.RED));
+                pendingTooltip = List.of(Component.translatable(t.isHero()
+                        ? "gui.clashcraft.army.hero_ready" : "gui.clashcraft.army.dismiss_tip")
+                        .withStyle(t.isHero() ? ChatFormatting.GREEN : ChatFormatting.RED));
             }
             rx += cw + 5;
         }
@@ -1959,7 +2049,8 @@ public class RtsScreen extends Screen {
     private void renderLabModal(GuiGraphics g, int mouseX, int mouseY) {
         g.fill(0, 0, this.width, this.height, 0x88000000);
         long nowTick = ClientVillageData.getEstimatedServerTick();
-        TroopType[] troops = TroopType.values();
+        TroopType[] troops = java.util.Arrays.stream(TroopType.values())
+                .filter(t -> !t.isHero()).toArray(TroopType[]::new);
         int cardGap = troops.length > 4 ? 6 : 8;
         int availW = Math.max(240, this.width - 44);
         int cardW = Math.max(60, Math.min(114, (availW - 24 - cardGap * (troops.length - 1)) / troops.length));
@@ -2033,9 +2124,21 @@ public class RtsScreen extends Screen {
             int stageH = Math.max(40, cardH - 96);
             CocUiStyle.drawRoundedGradient(g, cx + 6, cardY + 6, cardW - 12, stageH,
                     0xFFCFFAFE, 0xFF67E8F9, 0xFF0E7490);
-            float iconScale = cardW < 82 ? 1.5F : 2.0F;
+            float iconScale = cardW < 82 ? 1.25F : 1.5F;
             int iconPx = Math.round(16 * iconScale);
             CocUiStyle.drawScaledItem(g, t.getIcon(), cx + (cardW - iconPx) / 2, cardY + 6 + (stageH - iconPx) / 2, iconScale);
+            Rect oldLevelBadge = new Rect(cx + 8, cardY + 8, 24, 13);
+            CocUiStyle.drawRoundedBox(g, oldLevelBadge.x, oldLevelBadge.y, oldLevelBadge.w, oldLevelBadge.h,
+                    0xD91E3A5F, 0xFF0E7490);
+            g.drawCenteredString(this.font, "" + lv, oldLevelBadge.x + oldLevelBadge.w / 2,
+                    oldLevelBadge.y + 3, 0xFFFFFFFF);
+            if (!maxed) {
+                Rect nextLevelBadge = new Rect(cx + cardW - 32, cardY + 8, 24, 13);
+                CocUiStyle.drawRoundedBox(g, nextLevelBadge.x, nextLevelBadge.y, nextLevelBadge.w, nextLevelBadge.h,
+                        0xD91E3A5F, 0xFF0E7490);
+                g.drawCenteredString(this.font, "" + next.level(), nextLevelBadge.x + nextLevelBadge.w / 2,
+                        nextLevelBadge.y + 3, 0xFFFFFFFF);
+            }
 
             int ny = cardY + 6 + stageH + 5;
             String name = t.getDisplayName().getString();

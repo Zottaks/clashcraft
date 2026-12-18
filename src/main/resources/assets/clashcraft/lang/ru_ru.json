@@ -345,5 +345,11 @@
   "building.clashcraft.air_defense": "ПВО",
   "building.clashcraft.mine": "Воздушная бомба",
   "troop.clashcraft.balloon": "Воздушный шар",
-  "troop.clashcraft.balloon.desc": "Летающий юнит, атакующий защитные здания мощными бомбами."
+  "troop.clashcraft.balloon.desc": "Летающий юнит, атакующий защитные здания мощными бомбами.",
+  "gui.clashcraft.army.tab_troops": "Войска",
+  "gui.clashcraft.army.tab_heroes": "Герои",
+  "gui.clashcraft.army.hero_training": "Улучшение · %s",
+  "gui.clashcraft.army.hero_upgrading": "Идёт улучшение",
+  "gui.clashcraft.army.hero_ready": "Герой готов у алтаря",
+  "gui.clashcraft.army.hero_altar_tip": "Герои появляются у алтаря и улучшаются через него."
 }

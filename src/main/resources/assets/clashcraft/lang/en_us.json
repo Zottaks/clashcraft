@@ -345,5 +345,11 @@
   "building.clashcraft.air_defense": "Air Defense",
   "building.clashcraft.mine": "Air Bomb Trap",
   "troop.clashcraft.balloon": "Balloon",
-  "troop.clashcraft.balloon.desc": "A flying troop that targets defensive buildings and drops crushing bombs."
+  "troop.clashcraft.balloon.desc": "A flying troop that targets defensive buildings and drops crushing bombs.",
+  "gui.clashcraft.army.tab_troops": "Troops",
+  "gui.clashcraft.army.tab_heroes": "Heroes",
+  "gui.clashcraft.army.hero_training": "Training · %s",
+  "gui.clashcraft.army.hero_upgrading": "Upgrade in progress",
+  "gui.clashcraft.army.hero_ready": "Hero ready at altar",
+  "gui.clashcraft.army.hero_altar_tip": "Heroes are recruited from their altar and upgraded there."
 }
