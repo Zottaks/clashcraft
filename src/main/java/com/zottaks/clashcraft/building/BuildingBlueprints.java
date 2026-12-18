@@ -528,73 +528,62 @@ public final class BuildingBlueprints {
     }
 
     // =========================================================================
-    // Dark Elixir Drill — CoC-inspired timber skid, metal pump head and dark reservoir.
+    // Dark Elixir Drill — restored original deep-slate bore with a sealed violet reservoir.
     // =========================================================================
     private static Canvas buildDarkElixirDrill(int level) {
         Canvas c = new Canvas(5, 7, 5);
-        Block wood = level >= 4 ? Blocks.SPRUCE_PLANKS : Blocks.OAK_PLANKS;
-        Block frame = level >= 5 ? Blocks.POLISHED_BLACKSTONE : Blocks.IRON_BLOCK;
-        Block glass = level >= 4 ? Blocks.PURPLE_STAINED_GLASS : Blocks.TINTED_GLASS;
-
-        // The CoC drill reads as a timber-framed pump on a skid, not a stone tower.
-        c.fill(0, 0, 0, 4, 0, 4, Blocks.DEEPSLATE_BRICKS);
-        c.fill(1, 0, 1, 3, 0, 3, wood);
-        c.fill(0, 1, 0, 4, 1, 4, wood);
-        c.corners(0, 1, 0, 4, 3, 4, Blocks.SPRUCE_LOG);
-        c.set(2, 1, 0, Blocks.IRON_BLOCK);
-        c.set(2, 1, 4, Blocks.IRON_BLOCK);
-        c.set(0, 1, 2, Blocks.IRON_BLOCK);
-        c.set(4, 1, 2, Blocks.IRON_BLOCK);
-
-        // Compact dark reservoir with a metal collar and front viewing panel.
-        c.walls(1, 2, 1, 3, 4, 3, frame);
-        c.clearBox(2, 2, 2, 2, 3, 2);
-        c.set(2, 2, 1, glass);
-        c.set(2, 2, 3, glass);
-        c.set(1, 2, 2, glass);
-        c.set(3, 2, 2, glass);
-        c.set(2, 3, 2, Blocks.PURPLE_CONCRETE);
-        c.set(2, 4, 2, Blocks.CRYING_OBSIDIAN);
-        c.slab(2, 4, 1, Blocks.POLISHED_BLACKSTONE_SLAB, SlabType.BOTTOM);
-        c.slab(2, 4, 3, Blocks.POLISHED_BLACKSTONE_SLAB, SlabType.BOTTOM);
-
-        // Visible pump head, crossbar and a narrow bore dropping through the platform.
-        c.set(2, 5, 2, level >= 3 ? Blocks.COPPER_BLOCK : Blocks.IRON_BLOCK);
-        c.set(1, 5, 2, Blocks.CHAIN);
-        c.set(3, 5, 2, Blocks.CHAIN);
-        c.set(2, 4, 0, Blocks.COPPER_BLOCK);
-        c.set(2, 4, 4, Blocks.COPPER_BLOCK);
-        c.set(2, 3, 0, Blocks.CHAIN);
-        c.set(2, 3, 4, Blocks.CHAIN);
-        c.set(2, 2, 0, Blocks.IRON_BARS);
-        c.set(2, 2, 4, Blocks.IRON_BARS);
-        c.set(2, 1, 2, Blocks.POINTED_DRIPSTONE);
-        c.set(0, 2, 2, Blocks.BARREL);
-        c.set(4, 2, 2, Blocks.BARREL);
+        Block stone = level >= 4 ? Blocks.POLISHED_BLACKSTONE_BRICKS : Blocks.DEEPSLATE_BRICKS;
+        Block glass = level >= 5 ? Blocks.PURPLE_STAINED_GLASS : Blocks.TINTED_GLASS;
+        c.fill(0, 0, 0, 4, 0, 4, Blocks.DEEPSLATE_TILES);
+        c.fill(1, 0, 1, 3, 0, 3, Blocks.BLACKSTONE);
+        // squat industrial pump housing with a visible dark-elixir reservoir
+        c.walls(0, 1, 0, 4, 2, 4, stone);
+        c.corners(0, 1, 0, 4, 2, 4, Blocks.POLISHED_BLACKSTONE);
+        c.fill(1, 1, 1, 3, 2, 3, glass);
+        c.clearBox(1, 1, 1, 3, 1, 3);
+        c.fill(1, 1, 1, 3, 1, 3, Blocks.PURPLE_CONCRETE);
+        c.set(2, 2, 2, Blocks.AMETHYST_BLOCK);
+        // raised drill derrick, crossbar and hanging bore
+        c.set(2, 3, 2, Blocks.CRYING_OBSIDIAN);
+        c.set(2, 4, 2, Blocks.CHAIN);
+        c.set(2, 5, 2, Blocks.POINTED_DRIPSTONE);
+        c.set(1, 3, 2, Blocks.POLISHED_BLACKSTONE_BRICK_WALL);
+        c.set(3, 3, 2, Blocks.POLISHED_BLACKSTONE_BRICK_WALL);
+        c.set(1, 4, 2, Blocks.POLISHED_BLACKSTONE_BRICK_WALL);
+        c.set(3, 4, 2, Blocks.POLISHED_BLACKSTONE_BRICK_WALL);
+        c.set(0, 2, 2, Blocks.SOUL_LANTERN);
+        c.set(4, 2, 2, Blocks.SOUL_LANTERN);
         if (level >= 3) {
-            c.set(0, 3, 2, Blocks.COPPER_BLOCK);
-            c.set(4, 3, 2, Blocks.COPPER_BLOCK);
+            c.set(0, 3, 2, Blocks.CHAIN);
+            c.set(4, 3, 2, Blocks.CHAIN);
             c.set(2, 6, 2, Blocks.IRON_BLOCK);
         }
         if (level >= 5) {
-            c.set(0, 1, 0, Blocks.DARK_OAK_LOG);
-            c.set(4, 1, 4, Blocks.DARK_OAK_LOG);
-            c.set(1, 5, 1, Blocks.POLISHED_BLACKSTONE_BRICKS);
-            c.set(3, 5, 3, Blocks.POLISHED_BLACKSTONE_BRICKS);
+            c.set(0, 1, 0, Blocks.CRYING_OBSIDIAN);
+            c.set(4, 1, 4, Blocks.CRYING_OBSIDIAN);
+            c.set(2, 2, 0, Blocks.PURPLE_STAINED_GLASS);
+            c.set(2, 2, 4, Blocks.PURPLE_STAINED_GLASS);
         }
         return c;
     }
 
     private static Canvas buildHeroAltar(boolean queen) {
-        Canvas c = new Canvas(3, 4, 3);
-        Block base = queen ? Blocks.POLISHED_DEEPSLATE : Blocks.STONE_BRICKS;
-        Block accent = queen ? Blocks.PINK_TERRACOTTA : Blocks.YELLOW_TERRACOTTA;
-        c.fill(0, 0, 0, 2, 0, 2, base);
-        c.walls(0, 1, 0, 2, 1, 2, queen ? Blocks.PINK_CONCRETE : Blocks.GOLD_BLOCK);
-        c.corners(0, 1, 0, 2, 1, 2, queen ? Blocks.PURPLE_GLAZED_TERRACOTTA : Blocks.CHISELED_STONE_BRICKS);
-        c.fill(1, 1, 1, 1, 1, 1, accent);
+        // Low, walkable ceremonial platform: an unmistakable altar silhouette, not a tower.
+        Canvas c = new Canvas(3, 3, 3);
+        Block stone = queen ? Blocks.POLISHED_DEEPSLATE : Blocks.STONE_BRICKS;
+        Block trim = queen ? Blocks.PURPLE_TERRACOTTA : Blocks.CHISELED_STONE_BRICKS;
+        Block accent = queen ? Blocks.MAGENTA_CONCRETE : Blocks.YELLOW_TERRACOTTA;
+        c.fill(0, 0, 0, 2, 0, 2, stone);
+        c.fill(0, 1, 0, 2, 1, 2, queen ? Blocks.PURPLE_CONCRETE : Blocks.GOLD_BLOCK);
+        c.corners(0, 1, 0, 2, 1, 2, trim);
+        c.set(1, 1, 1, accent);
+        // Open tile border with corner markers surrounds the raised hero emblem.
+        c.set(1, 1, 0, queen ? Blocks.PINK_TERRACOTTA : Blocks.YELLOW_TERRACOTTA);
+        c.set(1, 1, 2, queen ? Blocks.PINK_TERRACOTTA : Blocks.YELLOW_TERRACOTTA);
+        c.set(0, 1, 1, queen ? Blocks.PINK_TERRACOTTA : Blocks.YELLOW_TERRACOTTA);
+        c.set(2, 1, 1, queen ? Blocks.PINK_TERRACOTTA : Blocks.YELLOW_TERRACOTTA);
+        // Small, recognizable crown/bow emblems rise only one block above the platform.
         c.set(1, 2, 1, queen ? Blocks.AMETHYST_BLOCK : Blocks.GOLD_BLOCK);
-        c.set(1, 3, 1, queen ? Blocks.PINK_STAINED_GLASS : Blocks.YELLOW_STAINED_GLASS);
         c.set(1, 2, 0, queen ? Blocks.PINK_CANDLE : Blocks.YELLOW_CANDLE);
         c.set(1, 2, 2, queen ? Blocks.PINK_CANDLE : Blocks.YELLOW_CANDLE);
         return c;

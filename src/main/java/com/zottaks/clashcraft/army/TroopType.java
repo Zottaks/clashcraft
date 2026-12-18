@@ -94,12 +94,26 @@ public enum TroopType {
     BARBARIAN_KING(
             "barbarian_king", 5, 20, 45, 0.25, 2.4, 26, false, 1.22F, 0xFFD6A23A,
             () -> Items.GOLDEN_SWORD,
-            List.of(new TroopLevelStats(1, 0, 520.0F, 42.0F, 0L, 0L, 0))
+            List.of(
+                    new TroopLevelStats(1, 0, 520.0F, 42.0F, 0L, 0L, 0),
+                    new TroopLevelStats(2, 0, 620.0F, 48.0F, 0L, 350L, 120),
+                    new TroopLevelStats(3, 0, 740.0F, 54.0F, 0L, 500L, 240),
+                    new TroopLevelStats(4, 0, 860.0F, 61.0F, 0L, 700L, 480),
+                    new TroopLevelStats(5, 0, 980.0F, 68.0F, 0L, 1000L, 720),
+                    new TroopLevelStats(6, 0, 1120.0F, 76.0F, 0L, 1400L, 1200)
+            )
     ),
     ARCHER_QUEEN(
             "archer_queen", 6, 18, 45, 0.27, 10.0, 24, true, 1.18F, 0xFFD35B9A,
             () -> Items.CROSSBOW,
-            List.of(new TroopLevelStats(1, 0, 390.0F, 38.0F, 0L, 0L, 0))
+            List.of(
+                    new TroopLevelStats(1, 0, 390.0F, 38.0F, 0L, 0L, 0),
+                    new TroopLevelStats(2, 0, 460.0F, 44.0F, 0L, 600L, 180),
+                    new TroopLevelStats(3, 0, 540.0F, 50.0F, 0L, 900L, 360),
+                    new TroopLevelStats(4, 0, 630.0F, 57.0F, 0L, 1200L, 600),
+                    new TroopLevelStats(5, 0, 730.0F, 64.0F, 0L, 1600L, 900),
+                    new TroopLevelStats(6, 0, 840.0F, 72.0F, 0L, 2200L, 1200)
+            )
     );
 
     private final String id;
@@ -159,8 +173,9 @@ public enum TroopType {
         return this == BARBARIAN_KING || this == ARCHER_QUEEN;
     }
 
+    /** Heroes are granted by their altar and are never trained for resources. */
     public long getDarkElixirTrainCost() {
-        return this == BARBARIAN_KING ? 1200L : (this == ARCHER_QUEEN ? 1500L : 0L);
+        return 0L;
     }
 
     public int getBaseTrainSeconds() {

@@ -37,14 +37,17 @@ public final class ArmyService {
                                    ServerPlayer owner, long gameTime) {
         boolean changed = false;
 
-        // 1. Barracks training queue
+        // Remove legacy hero training entries; heroes now belong exclusively to their altars.
         List<TroopType> queue = village.getMutableTrainingQueue();
+        if (queue.removeIf(TroopType::isHero)) {
+            village.setTrainingWindow(0L, 0L);
+            changed = true;
+        }
+
+        // 1. Barracks training queue
         if (!queue.isEmpty()) {
-            TroopType queuedTroop = queue.get(0);
-            boolean productionBuildingReady = queuedTroop.isHero()
-                    ? village.hasCompletedHeroAltar(queuedTroop) : village.getCompletedBarracksCount() > 0;
+            boolean productionBuildingReady = village.getCompletedBarracksCount() > 0;
             if (!productionBuildingReady) {
-                // Pause until the corresponding barracks or hero altar is available.
                 village.setTrainingWindow(0L, 0L);
             } else {
                 TroopType current = queue.get(0);
@@ -73,7 +76,10 @@ public final class ArmyService {
 
         // 2. Laboratory research
         TroopType researching = village.getResearchTroop();
-        if (researching != null && gameTime >= village.getResearchEndTick()) {
+        if (researching != null && researching.isHero()) {
+            village.clearResearch();
+            changed = true;
+        } else if (researching != null && gameTime >= village.getResearchEndTick()) {
             int newLevel = Math.min(researching.getMaxLevel(), village.getTroopLevel(researching) + 1);
             village.setTroopLevel(researching, newLevel);
             village.clearResearch();
@@ -110,25 +116,20 @@ public final class ArmyService {
         PlayerVillage village = data.getOrCreate(player.getUUID());
 
         if (troop.isHero()) {
-            if (!village.hasCompletedHeroAltar(troop)) {
-                VillageService.sendFeedback(player, "msg.clashcraft.err.need_hero_altar", true);
-                return;
-            }
-            if (village.getTroopCount(troop) > 0 || village.getTrainingQueue().contains(troop)) {
-                VillageService.sendFeedback(player, "msg.clashcraft.err.hero_already_owned", true);
-                return;
-            }
-        } else if (village.getCompletedBarracksCount() <= 0) {
+            VillageService.sendFeedback(player, "msg.clashcraft.err.hero_altar_unlocks", true);
+            return;
+        }
+        if (village.getCompletedBarracksCount() <= 0) {
             VillageService.sendFeedback(player, "msg.clashcraft.err.need_barracks", true);
             return;
         }
-        if (!troop.isHero() && village.getHighestBarracksLevel() < troop.getRequiredBarracksLevel()) {
+        if (village.getHighestBarracksLevel() < troop.getRequiredBarracksLevel()) {
             VillageService.sendFeedback(player, "msg.clashcraft.err.barracks_level", true,
                     String.valueOf(troop.getRequiredBarracksLevel()));
             return;
         }
         int cap = village.getArmyCapacity();
-        if (cap <= 0 && !troop.isHero()) {
+        if (cap <= 0) {
             VillageService.sendFeedback(player, "msg.clashcraft.err.need_camp", true);
             return;
         }
@@ -203,6 +204,10 @@ public final class ArmyService {
 
     public static void tryStartResearch(ServerPlayer player, TroopType troop) {
         if (troop == null) return;
+        if (troop.isHero()) {
+            VillageService.sendFeedback(player, "msg.clashcraft.err.hero_altar_unlocks", true);
+            return;
+        }
         ServerLevel level = player.serverLevel();
         VillageSavedData data = VillageSavedData.get(level);
         PlayerVillage village = data.getOrCreate(player.getUUID());
@@ -288,6 +293,7 @@ public final class ArmyService {
             TroopType hero = removed.getType() == BuildingType.BARBARIAN_KING_ALTAR
                     ? TroopType.BARBARIAN_KING : TroopType.ARCHER_QUEEN;
             if (!village.hasCompletedHeroAltar(hero)) {
+                village.setTroopCount(hero, 0);
                 List<TroopType> queue = village.getMutableTrainingQueue();
                 for (int i = queue.size() - 1; i >= 0; i--) {
                     if (queue.get(i) == hero) {
@@ -486,11 +492,16 @@ public final class ArmyService {
         return village.getBuildings().stream().filter(b -> b.getType() == type && b.getLevel() > 0).findFirst().orElse(null);
     }
 
+    private static Vec3 computeHeroHome(BuildingInstance altar) {
+        // Keep the defender outside the 3x3 altar footprint; patrol destinations use this as their anchor.
+        return new Vec3(altar.getOrigin().getX() + 1.5, altar.getOrigin().getY() + 1.0,
+                altar.getOrigin().getZ() + 3.35);
+    }
+
     private static void spawnHeroEntity(ServerLevel level, PlayerVillage village, TroopType hero) {
         BuildingInstance altar = findHeroAltar(village, hero);
         if (altar == null || !level.isLoaded(altar.getOrigin())) return;
-        Vec3 home = new Vec3(altar.getOrigin().getX() + 1.5, altar.getOrigin().getY() + 1.0,
-                altar.getOrigin().getZ() + 1.5);
+        Vec3 home = computeHeroHome(altar);
         AlliedTroopEntity entity = ModEntities.ALLIED_TROOP.get().create(level);
         if (entity != null) {
             entity.moveTo(home.x, home.y, home.z, level.random.nextFloat() * 360.0F, 0.0F);
@@ -506,17 +517,19 @@ public final class ArmyService {
         for (TroopType hero : List.of(TroopType.BARBARIAN_KING, TroopType.ARCHER_QUEEN)) {
             BuildingInstance altar = findHeroAltar(village, hero);
             List<AlliedTroopEntity> owned = troops.stream().filter(e -> e.getTroopType() == hero).toList();
-            if (altar == null || village.getTroopCount(hero) <= 0) {
+            if (altar == null) {
+                village.setTroopCount(hero, 0);
                 owned.forEach(AlliedTroopEntity::discard);
                 continue;
             }
+            village.setTroopCount(hero, 1);
+            village.setTroopLevel(hero, Math.min(hero.getMaxLevel(), altar.getLevel()));
             AlliedTroopEntity defender = owned.isEmpty() ? null : owned.get(0);
             for (int i = 1; i < owned.size(); i++) owned.get(i).discard();
             if (defender == null) {
                 spawnHeroEntity(level, village, hero);
             } else {
-                Vec3 home = new Vec3(altar.getOrigin().getX() + 1.5, altar.getOrigin().getY() + 1.0,
-                        altar.getOrigin().getZ() + 1.5);
+                Vec3 home = computeHeroHome(altar);
                 defender.configure(village.getOwnerId(), altar.getId(), hero, village.getTroopLevel(hero), home);
             }
         }

@@ -15,7 +15,7 @@ public class BuildingInstance {
     private final UUID id;
     private final UUID ownerId;
     private final BuildingType type;
-    private final BlockPos origin;
+    private BlockPos origin;
     private int level;
     private int targetLevel;
     private long taskStartTick;
@@ -59,6 +59,10 @@ public class BuildingInstance {
 
     public BlockPos getOrigin() {
         return origin;
+    }
+
+    public void setOrigin(BlockPos origin) {
+        this.origin = origin.immutable();
     }
 
     /** Quarter-turn clockwise orientation; used by the square cannon blueprint. */

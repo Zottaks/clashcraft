@@ -124,13 +124,27 @@ public enum BuildingType {
     ),
     BARBARIAN_KING_ALTAR(
             "barbarian_king_altar", ShopCategory.HEROES, 3, 3, 4, 0xFFD6A23A,
-            () -> Items.GOLDEN_SWORD, new int[]{0, 0, 0, 0, 1, 1, 1}, null, null,
-            List.of(new BuildingLevelStats(1, 4, 45000, 0, 60, 3, 0, 0, 0, 0))
+            () -> Items.GOLDEN_SWORD, new int[]{0, 0, 0, 0, 0, 0, 0, 1, 1, 1}, null, null,
+            List.of(
+                    new BuildingLevelStats(1, 7, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0L, 500L),
+                    new BuildingLevelStats(2, 7, 0, 0, 120, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0L, 350L),
+                    new BuildingLevelStats(3, 8, 0, 0, 240, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0L, 500L),
+                    new BuildingLevelStats(4, 8, 0, 0, 480, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0L, 700L),
+                    new BuildingLevelStats(5, 9, 0, 0, 720, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0L, 1000L),
+                    new BuildingLevelStats(6, 9, 0, 0, 1200, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0L, 1400L)
+            )
     ),
     ARCHER_QUEEN_ALTAR(
             "archer_queen_altar", ShopCategory.HEROES, 3, 3, 4, 0xFFD35B9A,
-            () -> Items.CROSSBOW, new int[]{0, 0, 0, 0, 1, 1, 1}, null, null,
-            List.of(new BuildingLevelStats(1, 5, 80000, 0, 75, 3, 0, 0, 0, 0))
+            () -> Items.CROSSBOW, new int[]{0, 0, 0, 0, 0, 0, 0, 0, 0, 1}, null, null,
+            List.of(
+                    new BuildingLevelStats(1, 9, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0L, 800L),
+                    new BuildingLevelStats(2, 9, 0, 0, 180, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0L, 600L),
+                    new BuildingLevelStats(3, 9, 0, 0, 360, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0L, 900L),
+                    new BuildingLevelStats(4, 9, 0, 0, 600, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0L, 1200L),
+                    new BuildingLevelStats(5, 9, 0, 0, 900, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0L, 1600L),
+                    new BuildingLevelStats(6, 9, 0, 0, 1200, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0L, 2200L)
+            )
     ),
     BUILDER_HUT(
             "builder_hut",
@@ -308,7 +322,7 @@ public enum BuildingType {
     }
 
     private static int[] expandTownHallLimits(int[] source) {
-        int[] expanded = Arrays.copyOf(source, 7);
+        int[] expanded = Arrays.copyOf(source, 10);
         int fallback = source.length == 0 ? 0 : source[source.length - 1];
         for (int i = source.length; i < expanded.length; i++) expanded[i] = fallback;
         return expanded;
@@ -316,7 +330,8 @@ public enum BuildingType {
 
     private static List<BuildingLevelStats> extendLevels(String id, int maxHeight, List<BuildingLevelStats> source) {
         List<BuildingLevelStats> expanded = new ArrayList<>(source);
-        while (expanded.size() < 6) {
+        int maxLevels = id.equals("town_hall") ? 9 : 6;
+        while (expanded.size() < maxLevels) {
             BuildingLevelStats prev = expanded.get(expanded.size() - 1);
             int level = prev.level() + 1;
             int reqTh = id.equals("town_hall") ? level - 1 : level;
@@ -486,6 +501,10 @@ public enum BuildingType {
         return getStats(1).elixirCost();
     }
 
+    public long getBuildDarkElixirCost(int ownedCount) {
+        return getStats(1).darkElixirCost();
+    }
+
     public long getBuildEmeraldCost(int ownedCount) {
         if (tieredEmeraldBuildCosts != null && tieredEmeraldBuildCosts.length > 0) {
             int idx = Math.max(0, Math.min(ownedCount, tieredEmeraldBuildCosts.length - 1));
@@ -512,6 +531,15 @@ public enum BuildingType {
         long sum = getBuildElixirCost(tierIndex);
         for (int i = 2; i <= Math.min(level, levels.size()); i++) {
             sum += getStats(i).elixirCost();
+        }
+        return sum;
+    }
+
+    public long getCumulativeDarkElixirCost(int level, int tierIndex) {
+        if (level <= 0) return 0L;
+        long sum = getBuildDarkElixirCost(tierIndex);
+        for (int i = 2; i <= Math.min(level, levels.size()); i++) {
+            sum += getStats(i).darkElixirCost();
         }
         return sum;
     }

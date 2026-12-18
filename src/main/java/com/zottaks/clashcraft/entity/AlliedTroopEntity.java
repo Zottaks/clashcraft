@@ -2,7 +2,6 @@ package com.zottaks.clashcraft.entity;
 
 import com.zottaks.clashcraft.army.TroopLevelStats;
 import com.zottaks.clashcraft.army.TroopType;
-import com.zottaks.clashcraft.registry.ModSounds;
 import com.zottaks.clashcraft.village.VillageFx;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -11,7 +10,6 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
@@ -100,20 +98,6 @@ public class AlliedTroopEntity extends PathfinderMob {
         return Math.max(1, this.entityData.get(DATA_TROOP_LEVEL));
     }
 
-    @Override
-    protected SoundEvent getAmbientSound() {
-        return ModSounds.voice(getTroopType());
-    }
-
-    @Override
-    protected SoundEvent getHurtSound(DamageSource source) {
-        return SoundEvents.PLAYER_HURT;
-    }
-
-    @Override
-    protected SoundEvent getDeathSound() {
-        return SoundEvents.PLAYER_DEATH;
-    }
 
     public UUID getOwnerId() {
         return ownerId;
@@ -243,6 +227,18 @@ public class AlliedTroopEntity extends PathfinderMob {
                 }
                 case WALL_BREAKER -> {
                     this.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.TNT));
+                }
+                case BARBARIAN_KING -> {
+                    this.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(lv >= 4 ? Items.DIAMOND_SWORD : Items.GOLDEN_SWORD));
+                    this.setItemSlot(EquipmentSlot.CHEST, new ItemStack(lv >= 4 ? Items.DIAMOND_CHESTPLATE : Items.GOLDEN_CHESTPLATE));
+                    this.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.GOLDEN_LEGGINGS));
+                    this.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.GOLDEN_BOOTS));
+                }
+                case ARCHER_QUEEN -> {
+                    this.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.CROSSBOW));
+                    this.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
+                    this.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.CHAINMAIL_LEGGINGS));
+                    this.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.GOLDEN_BOOTS));
                 }
                 case WIZARD -> {
                     if (lv >= 3) {
@@ -576,8 +572,6 @@ public class AlliedTroopEntity extends PathfinderMob {
                     Vec3 hitPos = active.closestEdgePoint(troop.getX(), troop.getZ()).add(0, 1.0, 0);
                     if (type == TroopType.WIZARD) {
                         spawnWizardFireballTrail(sl, troop.getEyePosition(), hitPos, troop.getTroopLevel());
-                        VillageFx.playSound(sl, troop.getX(), troop.getEyeY(), troop.getZ(),
-                                ModSounds.attack(type), SoundSource.PLAYERS, 0.68F, 1.12F);
                         VillageFx.spawnParticles(sl, ParticleTypes.EXPLOSION, hitPos.x, hitPos.y, hitPos.z,
                                 1, 0.12, 0.12, 0.12, 0.0);
                         com.zottaks.clashcraft.battle.BattleService.damageBuilding(sl, session, active, dmg, hitPos);
@@ -600,13 +594,13 @@ public class AlliedTroopEntity extends PathfinderMob {
                                     1, 0.01, 0.01, 0.01, 0.0);
                         }
                         VillageFx.playSound(sl, from.x, from.y, from.z,
-                                ModSounds.attack(type), SoundSource.PLAYERS, 0.6F, type == TroopType.ARCHER_QUEEN ? 1.2F : 1.3F);
+                                SoundEvents.ARROW_SHOOT, SoundSource.PLAYERS, 0.55F, 1.3F);
                         com.zottaks.clashcraft.battle.BattleService.damageBuilding(sl, session, active, dmg, hitPos);
                     } else {
                         VillageFx.spawnParticles(sl, ParticleTypes.CRIT, hitPos.x, hitPos.y, hitPos.z, 3, 0.2, 0.2, 0.2, 0.04);
                         VillageFx.playSound(sl, hitPos.x, hitPos.y, hitPos.z,
-                                ModSounds.attack(type), SoundSource.PLAYERS, 0.62F,
-                                type == TroopType.GOBLIN ? 1.35F : (type == TroopType.BARBARIAN_KING ? 0.82F : 0.95F));
+                                type == TroopType.GIANT ? SoundEvents.IRON_GOLEM_ATTACK : SoundEvents.WOOD_HIT,
+                                SoundSource.PLAYERS, 0.55F, type == TroopType.GOBLIN ? 1.35F : 0.95F);
                         com.zottaks.clashcraft.battle.BattleService.damageBuilding(sl, session, active, dmg, hitPos);
                     }
                     if (active.isDestroyed()) {
@@ -697,7 +691,7 @@ public class AlliedTroopEntity extends PathfinderMob {
             VillageFx.spawnParticles(sl, ParticleTypes.FLAME, blast.x, blast.y, blast.z, 16, 0.65, 0.4, 0.65, 0.09);
             VillageFx.spawnParticles(sl, ParticleTypes.CLOUD, blast.x, blast.y, blast.z, 14, 0.75, 0.35, 0.75, 0.07);
             VillageFx.playSound(sl, blast.x, blast.y, blast.z,
-                    ModSounds.attack(TroopType.WALL_BREAKER), SoundSource.PLAYERS, 0.88F, 1.15F);
+                    SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 0.95F, 1.15F);
             VillageFx.playSound(sl, troop.getX(), troop.getY(), troop.getZ(),
                     SoundEvents.SKELETON_DEATH, SoundSource.PLAYERS, 0.7F, 1.35F);
 

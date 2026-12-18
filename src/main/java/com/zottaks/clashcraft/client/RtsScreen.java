@@ -21,6 +21,7 @@ import com.zottaks.clashcraft.network.DismissTroopPayload;
 import com.zottaks.clashcraft.network.EndBattlePayload;
 import com.zottaks.clashcraft.network.FindBattlePayload;
 import com.zottaks.clashcraft.network.PlaceBuildingPayload;
+import com.zottaks.clashcraft.network.MoveBuildingPayload;
 import com.zottaks.clashcraft.network.PlaceWallLinePayload;
 import com.zottaks.clashcraft.network.ReturnHomePayload;
 import com.zottaks.clashcraft.network.RotateBuildingPayload;
@@ -72,6 +73,7 @@ public class RtsScreen extends Screen {
     private static final ItemStack ICON_TH = new ItemStack(Items.RED_TERRACOTTA);
     private static final ItemStack ICON_COMPASS = new ItemStack(Items.COMPASS);
     private static final ItemStack ICON_ROTATE = new ItemStack(Items.CLOCK);
+    private static final ItemStack ICON_MOVE = new ItemStack(Items.IRON_SHOVEL);
     private static final ItemStack ICON_SWORD = new ItemStack(Items.IRON_SWORD);
     private static final ItemStack ICON_STAR = new ItemStack(Items.NETHER_STAR);
     private static final ItemStack ICON_INFO = new ItemStack(Items.BOOK);
@@ -110,6 +112,7 @@ public class RtsScreen extends Screen {
     private String ghostErrorKey = null;
 
     private UUID selectedBuildingId = null;
+    private UUID movingBuildingId = null;
     private final LinkedHashSet<UUID> selectedWallIds = new LinkedHashSet<>();
     private int selectedWallRowAxis = 0; // 0 = custom/none, 1 = X row, 2 = Z row
     private UUID hoveredBuildingId = null;
@@ -350,6 +353,10 @@ public class RtsScreen extends Screen {
 
         // 5. Top-center toast / hint banner (rendered above backdrop so feedback is visible)
         renderBanner(g);
+        if (movingBuildingId != null) {
+            Component hint = Component.translatable("gui.clashcraft.move_hint");
+            g.drawCenteredString(this.font, hint, this.width / 2, 38, 0xFFFFE58A);
+        }
 
         // 6. Update world raycast target
         if (isModalOpen() || showInfoPopup || isOverUi(mouseX, mouseY)) {
@@ -794,10 +801,11 @@ public class RtsScreen extends Screen {
         boolean showWallAll = showWallRow && multiWall && allSameLevelWalls.size() > wallBatch.size();
         boolean showUpgrade = !b.isBusy() && type.isUpgradeable();
         boolean showRotate = !b.isBusy() && type == BuildingType.CANNON;
+        boolean showMove = !b.isBusy() && b.getLevel() > 0 && type != BuildingType.TOWN_HALL;
         boolean showDemolish = !multiWall;
         int count = 1 + (showCollect ? 1 : 0) + (showArmyBtn ? 1 : 0) + (showLabBtn ? 1 : 0)
                 + (showWallRow ? 1 : 0) + (showWallAll ? 1 : 0) + (showRotate ? 1 : 0)
-                + (showUpgrade ? 1 : 0) + (showDemolish ? 1 : 0);
+                + (showMove ? 1 : 0) + (showUpgrade ? 1 : 0) + (showDemolish ? 1 : 0);
         int totalW = count * btnW + (count - 1) * gap;
         int startX = centerX - totalW / 2;
         int bx = startX;
@@ -840,6 +848,28 @@ public class RtsScreen extends Screen {
                 pendingTooltip = List.of(Component.translatable("gui.clashcraft.cannon.rotate_tip"));
             }
             uiBounds.add(rotateRect);
+            bx += btnW + gap;
+        }
+
+        if (showMove) {
+            Rect moveRect = new Rect(bx, btnY, btnW, btnH);
+            boolean moveHover = !showInfoPopup && moveRect.contains(mouseX, mouseY);
+            boolean moving = b.getId().equals(movingBuildingId);
+            CocUiStyle.drawGlossyButton(g, moveRect.x, moveRect.y, btnW, btnH,
+                    moving ? CocUiStyle.BTN_GOLD_HOVER : CocUiStyle.BTN_BLUE,
+                    CocUiStyle.BTN_BLUE_HOVER, moveHover || moving, true);
+            g.renderItem(ICON_MOVE, moveRect.x + (btnW - 16) / 2, moveRect.y + 4);
+            g.drawCenteredString(this.font, Component.translatable(moving ? "gui.clashcraft.move_cancel" : "gui.clashcraft.move"),
+                    moveRect.x + btnW / 2, moveRect.y + btnH - 12, 0xFFFFFFFF);
+            UUID id = b.getId();
+            if (!showInfoPopup) {
+                dynamicButtons.add(new ClickRegion(moveRect, true, () -> {
+                    playClick();
+                    movingBuildingId = id.equals(movingBuildingId) ? null : id;
+                }));
+            }
+            if (moveHover) pendingTooltip = List.of(Component.translatable("gui.clashcraft.move_tip"));
+            uiBounds.add(moveRect);
             bx += btnW + gap;
         }
 
@@ -1060,7 +1090,7 @@ public class RtsScreen extends Screen {
                 int thLevel = ClientVillageData.getTownHallLevel();
                 boolean thOk = thLevel >= next.requiredTownHallLevel();
                 boolean builderOk = ClientVillageData.getBuildersFree() > 0;
-                boolean afford = ClientVillageData.canAfford(next.goldCost(), next.elixirCost());
+                boolean afford = ClientVillageData.canAfford(next.goldCost(), next.elixirCost(), 0L, next.darkElixirCost());
                 boolean canUpgrade = thOk && builderOk && afford;
                 boolean upHover = !showInfoPopup && upRect.contains(mouseX, mouseY);
 
@@ -1070,8 +1100,11 @@ public class RtsScreen extends Screen {
 
                 Component topLine = !thOk
                         ? Component.translatable("gui.clashcraft.requires_th", next.requiredTownHallLevel())
-                        : formatCompactCost(next.goldCost(), next.elixirCost());
-                int topColor = !thOk ? 0xFFFCA5A5 : (!afford ? 0xFFFF9B9B : (next.goldCost() > 0 && next.elixirCost() == 0 ? COL_GOLD : (next.elixirCost() > 0 && next.goldCost() == 0 ? COL_ELIXIR : 0xFFFFFFFF)));
+                        : formatCompactCost(next.goldCost(), next.elixirCost(), next.darkElixirCost());
+                int topColor = !thOk ? 0xFFFCA5A5 : (!afford ? 0xFFFF9B9B
+                        : (next.darkElixirCost() > 0 ? 0xFFC084FC
+                        : (next.goldCost() > 0 && next.elixirCost() == 0 ? COL_GOLD
+                        : (next.elixirCost() > 0 && next.goldCost() == 0 ? COL_ELIXIR : 0xFFFFFFFF))));
                 CocUiStyle.drawOutlinedCenteredString(g, this.font, topLine, upRect.x + btnW / 2, upRect.y + 21, topColor);
                 g.drawCenteredString(this.font, Component.translatable("gui.clashcraft.upgrade_short"),
                         upRect.x + btnW / 2, upRect.y + btnH - 12, canUpgrade ? 0xFFFFFFFF : 0xFFD4CFC7);
@@ -1083,7 +1116,7 @@ public class RtsScreen extends Screen {
                             : ClientVillageData.formatDuration(Math.max(1, (scaledTicks + 19) / 20));
                     pendingTooltip = List.of(
                             Component.translatable("gui.clashcraft.upgrade", next.level()).withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD),
-                            formatCost(next.goldCost(), next.elixirCost()).copy().withStyle(afford ? ChatFormatting.YELLOW : ChatFormatting.RED)
+                            formatCost(next.goldCost(), next.elixirCost(), 0L, next.darkElixirCost()).copy().withStyle(afford ? ChatFormatting.YELLOW : ChatFormatting.RED)
                                     .append(Component.literal(" • ").withStyle(ChatFormatting.DARK_GRAY))
                                     .append(timeComp.copy().withStyle(ChatFormatting.AQUA))
                     );
@@ -1541,7 +1574,8 @@ public class RtsScreen extends Screen {
         long gCost = type.getBuildGoldCost(count);
         long eCost = type.getBuildElixirCost(count);
         long emCost = type.getBuildEmeraldCost(count);
-        boolean afford = ClientVillageData.canAfford(gCost, eCost, emCost);
+        long darkCost = type.getBuildDarkElixirCost(count);
+        boolean afford = ClientVillageData.canAfford(gCost, eCost, emCost, darkCost);
         boolean builderOk = !type.requiresFreeBuilderToPlace() || ClientVillageData.getBuildersFree() > 0;
         BuildingLevelStats lv1 = type.getStats(1);
 
@@ -1609,15 +1643,16 @@ public class RtsScreen extends Screen {
         } else if (atLimit) {
             CocUiStyle.drawOutlinedCenteredString(g, this.font, Component.translatable("gui.clashcraft.shop.maxed"),
                     x + w / 2, btnY + 7, 0xFFE5E0D8);
-        } else if (gCost <= 0 && eCost <= 0 && emCost <= 0) {
+        } else if (gCost <= 0 && eCost <= 0 && emCost <= 0 && darkCost <= 0) {
             CocUiStyle.drawOutlinedCenteredString(g, this.font, Component.translatable("gui.clashcraft.free"),
                     x + w / 2, btnY + 7, 0xFFFFFFFF);
         } else {
-            Component price = formatCost(gCost, eCost, emCost);
+            Component price = formatCost(gCost, eCost, emCost, darkCost);
             int pColor = !afford ? 0xFFFF8A8A
                     : (emCost > 0 ? COL_EMERALD
+                    : (darkCost > 0 ? 0xFFC084FC
                     : (gCost > 0 && eCost == 0 ? 0xFFFFF59D
-                    : (eCost > 0 && gCost == 0 ? 0xFFF5D0FE : 0xFFFFFFFF)));
+                    : (eCost > 0 && gCost == 0 ? 0xFFF5D0FE : 0xFFFFFFFF))));
             CocUiStyle.drawOutlinedCenteredString(g, this.font, price, x + w / 2, btnY + 7, pColor);
         }
 
@@ -1674,7 +1709,8 @@ public class RtsScreen extends Screen {
         long gCost = type.getBuildGoldCost(count);
         long eCost = type.getBuildElixirCost(count);
         long emCost = type.getBuildEmeraldCost(count);
-        if (!ClientVillageData.canAfford(gCost, eCost, emCost)) {
+        long darkCost = type.getBuildDarkElixirCost(count);
+        if (!ClientVillageData.canAfford(gCost, eCost, emCost, darkCost)) {
             ClientVillageData.pushFeedback(emCost > 0 ? "msg.clashcraft.err.no_emeralds" : "msg.clashcraft.err.no_resources", List.of(), true);
             return;
         }
@@ -1850,7 +1886,7 @@ public class RtsScreen extends Screen {
             boolean hasRoom = used + qSpace + t.getHousingSpace() <= cap;
             long darkCost = t.getDarkElixirTrainCost();
             boolean afford = ClientVillageData.canAfford(0L, st.trainElixirCost(), 0L, darkCost);
-            boolean canTrain = unlocked && (t.isHero() || barracksCount > 0) && hasRoom && afford;
+            boolean canTrain = !t.isHero() && unlocked && barracksCount > 0 && hasRoom && afford;
 
             Rect cardRect = new Rect(cx, cardY, cardW, cardH);
             boolean hover = cardRect.contains(mouseX, mouseY);
@@ -1884,9 +1920,11 @@ public class RtsScreen extends Screen {
                     ? String.valueOf((int) st.attackDamage()) : String.format("%.1f", st.attackDamage()));
             g.drawString(this.font, statLine, cx + (cardW - this.font.width(statLine)) / 2, ny + 12, CocUiStyle.TEXT_DARK_MUTED, false);
 
-            int trainSec = ClientVillageData.getScaledTrainingSeconds(t);
-            Component timeLine = ClientVillageData.formatDuration(trainSec);
-            g.drawString(this.font, timeLine, cx + (cardW - this.font.width(timeLine)) / 2, ny + 23, 0xFF0E5A8A, false);
+            if (!t.isHero()) {
+                int trainSec = ClientVillageData.getScaledTrainingSeconds(t);
+                Component timeLine = ClientVillageData.formatDuration(trainSec);
+                g.drawString(this.font, timeLine, cx + (cardW - this.font.width(timeLine)) / 2, ny + 23, 0xFF0E5A8A, false);
+            }
 
             Rect btn = new Rect(cx + 6, cardY + cardH - 28, cardW - 12, 22);
             boolean bh = btn.contains(mouseX, mouseY);
@@ -1901,12 +1939,12 @@ public class RtsScreen extends Screen {
                         cx + cardW / 2, btn.y + 6, 0xFFFCA5A5);
             } else {
                 Component cost = t.isHero()
-                        ? Component.translatable("gui.clashcraft.cost_dark_elixir", darkCost)
+                        ? Component.translatable("gui.clashcraft.hero_from_altar")
                         : Component.translatable("gui.clashcraft.cost_elixir", st.trainElixirCost());
                 CocUiStyle.drawOutlinedCenteredString(g, this.font, cost, cx + cardW / 2, btn.y + 6,
-                        !hasRoom ? 0xFFFCA5A5 : (afford ? 0xFFF5D0FE : 0xFFFF8A8A));
+                        t.isHero() ? 0xFF365314 : (!hasRoom ? 0xFFFCA5A5 : (afford ? 0xFFF5D0FE : 0xFFFF8A8A)));
             }
-            if (unlocked) {
+            if (unlocked && !t.isHero()) {
                 TroopType target = t;
                 dynamicButtons.add(new ClickRegion(btn, true, () -> {
                     playClick();
@@ -2026,7 +2064,7 @@ public class RtsScreen extends Screen {
             boolean labOk = !maxed && labLevel >= next.requiredLabLevel();
             boolean afford = !maxed && ClientVillageData.canAfford(0L, next.researchElixirCost());
             boolean busy = researching != null;
-            boolean canStart = !maxed && labOk && afford && !busy;
+            boolean canStart = !t.isHero() && !maxed && labOk && afford && !busy;
 
             CocUiStyle.drawRoundedGradient(g, cx, cardY, cardW, cardH,
                     maxed ? CocUiStyle.CARD_BG_TOP : (labOk ? CocUiStyle.CARD_BG_TOP : CocUiStyle.CARD_BG_LOCKED),
@@ -2058,7 +2096,10 @@ public class RtsScreen extends Screen {
             CocUiStyle.drawGlossyButton(g, btn.x, btn.y, btn.w, btn.h,
                     canStart ? CocUiStyle.BTN_GREEN : CocUiStyle.BTN_DISABLED,
                     CocUiStyle.BTN_GREEN_HOVER, bhov && canStart, canStart);
-            if (maxed) {
+            if (t.isHero()) {
+                CocUiStyle.drawOutlinedCenteredString(g, this.font, Component.translatable("gui.clashcraft.hero_upgrade_at_altar"),
+                        cx + cardW / 2, btn.y + 6, 0xFF365314);
+            } else if (maxed) {
                 CocUiStyle.drawOutlinedCenteredString(g, this.font, Component.translatable("gui.clashcraft.max_level"),
                         cx + cardW / 2, btn.y + 6, 0xFFFFE04A);
             } else if (!labOk) {
@@ -2488,7 +2529,8 @@ public class RtsScreen extends Screen {
         long gCost = type.getBuildGoldCost(count);
         long eCost = type.getBuildElixirCost(count);
         long emCost = type.getBuildEmeraldCost(count);
-        if (!ClientVillageData.canAfford(gCost, eCost, emCost)) {
+        long darkCost = type.getBuildDarkElixirCost(count);
+        if (!ClientVillageData.canAfford(gCost, eCost, emCost, darkCost)) {
             return emCost > 0 ? "gui.clashcraft.place_invalid_emeralds" : "gui.clashcraft.place_invalid_resources";
         }
         if (!ClientVillageData.isInsideBorder(origin, type)) {
@@ -2594,6 +2636,13 @@ public class RtsScreen extends Screen {
     }
 
     private Component formatCost(long gold, long elixir, long emeralds) {
+        return formatCost(gold, elixir, emeralds, 0L);
+    }
+
+    private Component formatCost(long gold, long elixir, long emeralds, long darkElixir) {
+        if (darkElixir > 0 && gold <= 0 && elixir <= 0 && emeralds <= 0) {
+            return Component.translatable("gui.clashcraft.cost_dark_elixir", darkElixir);
+        }
         if (emeralds > 0 && gold <= 0 && elixir <= 0) {
             return Component.translatable("gui.clashcraft.cost_emeralds", emeralds);
         }
@@ -2610,10 +2659,14 @@ public class RtsScreen extends Screen {
     }
 
     private Component formatCompactCost(long gold, long elixir) {
-        if (gold <= 0 && elixir <= 0) {
+        return formatCompactCost(gold, elixir, 0L);
+    }
+
+    private Component formatCompactCost(long gold, long elixir, long darkElixir) {
+        if (gold <= 0 && elixir <= 0 && darkElixir <= 0) {
             return Component.translatable("gui.clashcraft.free");
         }
-        return formatCost(gold, elixir);
+        return formatCost(gold, elixir, 0L, darkElixir);
     }
 
     @Override
@@ -2714,6 +2767,21 @@ public class RtsScreen extends Screen {
                 return true;
             } else {
                 BuildingInstance hit = RtsRaycast.pickBuilding(ray, ClientVillageData.getBuildings());
+                if (movingBuildingId != null) {
+                    BuildingInstance moving = ClientVillageData.findBuilding(movingBuildingId);
+                    if (moving == null) {
+                        movingBuildingId = null;
+                    } else {
+                        BlockPos destination = RtsRaycast.pickGroundForBuilding(ray, moving.getType());
+                        if (destination != null) {
+                            PacketDistributor.sendToServer(new MoveBuildingPayload(movingBuildingId, destination));
+                            selectedBuildingId = movingBuildingId;
+                            movingBuildingId = null;
+                            playClick();
+                        }
+                        return true;
+                    }
+                }
                 if (hit != null && hit.getType().isWall() && !hit.isBusy() && Screen.hasShiftDown() && selectedBuildingId != null) {
                     BuildingInstance anchor = ClientVillageData.findBuilding(selectedBuildingId);
                     if (anchor != null && anchor.getType().isWall() && anchor.getLevel() == hit.getLevel()) {
@@ -2884,6 +2952,10 @@ public class RtsScreen extends Screen {
             }
             if (placingType != null) {
                 cancelPlacement();
+                return true;
+            }
+            if (movingBuildingId != null) {
+                movingBuildingId = null;
                 return true;
             }
             if (selectedWallIds.size() > 1) {

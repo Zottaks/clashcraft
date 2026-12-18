@@ -68,8 +68,13 @@ public class VillageSavedData extends SavedData {
     }
 
     public boolean overlapsAnyBuilding(BlockPos origin, BuildingType type) {
+        return overlapsAnyBuilding(origin, type, null);
+    }
+
+    public boolean overlapsAnyBuilding(BlockPos origin, BuildingType type, UUID ignoredBuildingId) {
         for (PlayerVillage village : villages.values()) {
             for (BuildingInstance existing : village.getBuildings()) {
+                if (ignoredBuildingId != null && ignoredBuildingId.equals(existing.getId())) continue;
                 if (existing.overlapsFootprint(origin, type.getSizeX(), type.getSizeZ())) {
                     return true;
                 }
@@ -83,8 +88,13 @@ public class VillageSavedData extends SavedData {
      * wall segments, but a wall must remain MIN_BUILDING_SPACING blocks clear of every structure.
      */
     public boolean violatesBuildingSpacing(BlockPos origin, BuildingType type) {
+        return violatesBuildingSpacing(origin, type, null);
+    }
+
+    public boolean violatesBuildingSpacing(BlockPos origin, BuildingType type, UUID ignoredBuildingId) {
         for (PlayerVillage village : villages.values()) {
             for (BuildingInstance existing : village.getBuildings()) {
+                if (ignoredBuildingId != null && ignoredBuildingId.equals(existing.getId())) continue;
                 int margin = type.isWall() && existing.getType().isWall()
                         ? 0 : BuildingInstance.MIN_BUILDING_SPACING;
                 if (existing.overlapsFootprint(origin, type.getSizeX(), type.getSizeZ(), margin)) {

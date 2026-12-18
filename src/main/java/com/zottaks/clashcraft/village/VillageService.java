@@ -189,7 +189,13 @@ public final class VillageService {
             village.incrementUpgradesCompleted();
         }
         BuildingBuilder.placeCompletedBuilding(level, building);
-        if (building.getType() == BuildingType.ARCHER_TOWER) {
+        if (building.getType().isHeroAltar()) {
+            TroopType hero = building.getType() == BuildingType.BARBARIAN_KING_ALTAR
+                    ? TroopType.BARBARIAN_KING : TroopType.ARCHER_QUEEN;
+            village.setTroopCount(hero, 1);
+            village.setTroopLevel(hero, Math.min(hero.getMaxLevel(), building.getLevel()));
+            ArmyService.syncHeroEntities(level, village);
+        } else if (building.getType() == BuildingType.ARCHER_TOWER) {
             DefenseService.ensureTowerArcher(level, building);
         } else if (building.getType() == BuildingType.WIZARD_TOWER) {
             DefenseService.ensureWizardTowerMage(level, building);
@@ -465,7 +471,8 @@ public final class VillageService {
         long goldCost = type.getBuildGoldCost(currentCount);
         long elixirCost = type.getBuildElixirCost(currentCount);
         long emeraldCost = type.getBuildEmeraldCost(currentCount);
-        if (!village.canAfford(goldCost, elixirCost, emeraldCost)) {
+        long darkElixirCost = type.getBuildDarkElixirCost(currentCount);
+        if (!village.canAfford(goldCost, elixirCost, emeraldCost, darkElixirCost)) {
             sendFeedback(player, emeraldCost > 0 ? "msg.clashcraft.err.no_emeralds" : "msg.clashcraft.err.no_resources", true);
             return;
         }
@@ -485,7 +492,7 @@ public final class VillageService {
             return;
         }
 
-        village.spend(goldCost, elixirCost, emeraldCost);
+        village.spend(goldCost, elixirCost, emeraldCost, darkElixirCost);
         int durationTicks = ClashCraftConfig.scaledBuildTicks(lv1.buildSeconds());
         long now = level.getGameTime();
         boolean instant = durationTicks <= 0;
@@ -503,7 +510,13 @@ public final class VillageService {
         village.addBuilding(instance);
         if (instant) {
             BuildingBuilder.placeCompletedBuilding(level, instance);
-            if (type == BuildingType.ARCHER_TOWER) {
+            if (type.isHeroAltar()) {
+                TroopType hero = type == BuildingType.BARBARIAN_KING_ALTAR
+                        ? TroopType.BARBARIAN_KING : TroopType.ARCHER_QUEEN;
+                village.setTroopCount(hero, 1);
+                village.setTroopLevel(hero, 1);
+                ArmyService.syncHeroEntities(level, village);
+            } else if (type == BuildingType.ARCHER_TOWER) {
                 DefenseService.ensureTowerArcher(level, instance);
             } else if (type == BuildingType.WIZARD_TOWER) {
                 DefenseService.ensureWizardTowerMage(level, instance);
@@ -543,6 +556,72 @@ public final class VillageService {
         syncPlayer(player);
     }
 
+    public static void tryMoveBuilding(ServerPlayer player, UUID buildingId, BlockPos newOrigin) {
+        if (BattleService.isInBattle(player.getUUID()) || newOrigin == null) return;
+        ServerLevel level = player.serverLevel();
+        if (player.blockPosition().distSqr(newOrigin) > MAX_PLACEMENT_DISTANCE_SQR || !level.isLoaded(newOrigin)) {
+            sendFeedback(player, "msg.clashcraft.err.terrain", true);
+            return;
+        }
+        VillageSavedData data = VillageSavedData.get(level);
+        PlayerVillage village = data.getIfPresent(player.getUUID());
+        BuildingInstance building = village != null ? village.findBuilding(buildingId) : null;
+        if (building == null) {
+            sendFeedback(player, "msg.clashcraft.err.not_found", true);
+            return;
+        }
+        if (building.getType() == BuildingType.TOWN_HALL) {
+            sendFeedback(player, "msg.clashcraft.err.move_town_hall", true);
+            return;
+        }
+        if (building.isBusy() || building.getLevel() <= 0) {
+            sendFeedback(player, "msg.clashcraft.err.busy", true);
+            return;
+        }
+        BuildingInstance townHall = village.getTownHall();
+        if (townHall == null || !VillageTerritory.isInsideBuildArea(townHall, newOrigin, building.getType())) {
+            sendFeedback(player, "msg.clashcraft.err.border", true);
+            return;
+        }
+        if (data.overlapsAnyBuilding(newOrigin, building.getType(), buildingId)) {
+            sendFeedback(player, "msg.clashcraft.err.overlap", true);
+            return;
+        }
+        if (data.violatesBuildingSpacing(newOrigin, building.getType(), buildingId)) {
+            sendFeedback(player, "msg.clashcraft.err.spacing", true,
+                    String.valueOf(BuildingInstance.MIN_BUILDING_SPACING));
+            return;
+        }
+        if (!BuildingBuilder.isTerrainSuitable(level, newOrigin, building.getType())) {
+            sendFeedback(player, "msg.clashcraft.err.terrain", true);
+            return;
+        }
+        if (building.getOrigin().equals(newOrigin)) {
+            sendFeedback(player, "msg.clashcraft.move_same", false);
+            return;
+        }
+
+        BuildingBuilder.clearForDemolition(level, building);
+        DefenseService.removeTowerArcher(level, building);
+        DefenseService.removeWizardTowerMage(level, building);
+        building.setOrigin(newOrigin);
+        BuildingBuilder.placeCompletedBuilding(level, building);
+        if (building.getType() == BuildingType.ARCHER_TOWER) {
+            DefenseService.ensureTowerArcher(level, building);
+        } else if (building.getType() == BuildingType.WIZARD_TOWER) {
+            DefenseService.ensureWizardTowerMage(level, building);
+        } else if (building.getType().isArmyCamp()) {
+            ArmyService.syncCampEntities(level, village);
+        } else if (building.getType().isHeroAltar()) {
+            ArmyService.syncHeroEntities(level, village);
+        }
+        data.rebuildProtectionIndex();
+        data.setDirty();
+        sendFeedback(player, "msg.clashcraft.moved", false,
+                "key:building.clashcraft." + building.getType().getId());
+        syncPlayer(player);
+    }
+
     public static void tryUpgradeBuilding(ServerPlayer player, UUID buildingId) {
         ServerLevel level = player.serverLevel();
         VillageSavedData data = VillageSavedData.get(level);
@@ -572,19 +651,25 @@ public final class VillageService {
                     String.valueOf(village.getBuilderCount()));
             return;
         }
-        if (!village.canAfford(next.goldCost(), next.elixirCost())) {
+        if (!village.canAfford(next.goldCost(), next.elixirCost(), 0L, next.darkElixirCost())) {
             sendFeedback(player, "msg.clashcraft.err.no_resources", true);
             return;
         }
 
-        village.spend(next.goldCost(), next.elixirCost());
+        village.spend(next.goldCost(), next.elixirCost(), 0L, next.darkElixirCost());
         int durationTicks = ClashCraftConfig.scaledBuildTicks(next.buildSeconds());
         if (durationTicks <= 0) {
             building.setLevel(next.level());
             building.setTargetLevel(0);
             village.incrementUpgradesCompleted();
             BuildingBuilder.placeCompletedBuilding(level, building);
-            if (building.getType() == BuildingType.ARCHER_TOWER) {
+            if (building.getType().isHeroAltar()) {
+                TroopType hero = building.getType() == BuildingType.BARBARIAN_KING_ALTAR
+                        ? TroopType.BARBARIAN_KING : TroopType.ARCHER_QUEEN;
+                village.setTroopCount(hero, 1);
+                village.setTroopLevel(hero, Math.min(hero.getMaxLevel(), building.getLevel()));
+                ArmyService.syncHeroEntities(level, village);
+            } else if (building.getType() == BuildingType.ARCHER_TOWER) {
                 DefenseService.ensureTowerArcher(level, building);
             } else if (building.getType() == BuildingType.WIZARD_TOWER) {
                 DefenseService.ensureWizardTowerMage(level, building);
@@ -832,6 +917,7 @@ public final class VillageService {
         long refundGold = building.getType().getCumulativeGoldCost(paidLevel, tierIdx) / 2L;
         long refundElixir = building.getType().getCumulativeElixirCost(paidLevel, tierIdx) / 2L;
         long refundEmeralds = building.getType().getCumulativeEmeraldCost(paidLevel, tierIdx) / 2L;
+        long refundDarkElixir = building.getType().getCumulativeDarkElixirCost(paidLevel, tierIdx) / 2L;
 
         boolean wasTownHall = building.getType() == BuildingType.TOWN_HALL;
         village.removeBuilding(buildingId);
@@ -855,6 +941,7 @@ public final class VillageService {
         village.addGoldClamped(refundGold);
         village.addElixirClamped(refundElixir);
         village.addEmeraldsUncapped(refundEmeralds);
+        village.addDarkElixirClamped(refundDarkElixir);
         data.rebuildProtectionIndex();
         data.setDirty();
 

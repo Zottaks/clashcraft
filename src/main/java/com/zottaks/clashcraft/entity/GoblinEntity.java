@@ -1,6 +1,5 @@
 package com.zottaks.clashcraft.entity;
 
-import com.zottaks.clashcraft.registry.ModSounds;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.damagesource.DamageSource;
@@ -65,7 +64,7 @@ public class GoblinEntity extends ClashTroopEntity {
 
     @Override
     protected SoundEvent getAmbientSound() {
-        return ModSounds.GOBLIN_VOICE.get();
+        return SoundEvents.PILLAGER_AMBIENT;
     }
 
     @Override

@@ -19,6 +19,7 @@ public final class ClashCraftNetwork {
         registrar.playToServer(PlaceWallLinePayload.TYPE, PlaceWallLinePayload.STREAM_CODEC, PlaceWallLinePayload::handle);
         registrar.playToServer(UpgradeBuildingPayload.TYPE, UpgradeBuildingPayload.STREAM_CODEC, UpgradeBuildingPayload::handle);
         registrar.playToServer(RotateBuildingPayload.TYPE, RotateBuildingPayload.STREAM_CODEC, RotateBuildingPayload::handle);
+        registrar.playToServer(MoveBuildingPayload.TYPE, MoveBuildingPayload.STREAM_CODEC, MoveBuildingPayload::handle);
         registrar.playToServer(UpgradeWallsPayload.TYPE, UpgradeWallsPayload.STREAM_CODEC, UpgradeWallsPayload::handle);
         registrar.playToServer(CollectResourcePayload.TYPE, CollectResourcePayload.STREAM_CODEC, CollectResourcePayload::handle);
         registrar.playToServer(CollectAllPayload.TYPE, CollectAllPayload.STREAM_CODEC, CollectAllPayload::handle);
