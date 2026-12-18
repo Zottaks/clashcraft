@@ -3,6 +3,7 @@ package com.zottaks.clashcraft.entity;
 import com.zottaks.clashcraft.building.BuildingInstance;
 import com.zottaks.clashcraft.building.BuildingType;
 import com.zottaks.clashcraft.village.PlayerVillage;
+import com.zottaks.clashcraft.registry.ModSounds;
 import com.zottaks.clashcraft.village.VillageFx;
 import com.zottaks.clashcraft.village.VillageSavedData;
 import net.minecraft.core.BlockPos;
@@ -66,6 +67,13 @@ public abstract class ClashTroopEntity extends Monster {
 
     protected int getRaidSwingInterval() {
         return 22;
+    }
+
+    protected SoundEvent getRaidAttackSound() {
+        if (this instanceof BarbarianEntity) return ModSounds.BARBARIAN_ATTACK.get();
+        if (this instanceof GoblinEntity) return ModSounds.GOBLIN_ATTACK.get();
+        if (this instanceof GiantEntity) return ModSounds.GIANT_ATTACK.get();
+        return SoundEvents.WOOD_HIT;
     }
 
     public boolean stealsStoredResources() {
@@ -231,8 +239,12 @@ public abstract class ClashTroopEntity extends Monster {
                     mob.swing(InteractionHand.MAIN_HAND);
                     VillageFx.spawnParticles(level, ParticleTypes.CRIT, nearX, cy + 0.9, nearZ, 4, 0.25, 0.25, 0.25, 0.05);
                     VillageFx.playSound(level, nearX, cy, nearZ,
-                            type.isWall() ? SoundEvents.STONE_HIT : SoundEvents.WOOD_HIT,
-                            SoundSource.HOSTILE, 0.65F, 0.95F);
+                            mob.getRaidAttackSound(), SoundSource.HOSTILE, 0.68F,
+                            mob instanceof GiantEntity ? 0.78F : (mob instanceof GoblinEntity ? 1.35F : 1.0F));
+                    if (type.isWall()) {
+                        VillageFx.playSound(level, nearX, cy, nearZ, SoundEvents.STONE_HIT,
+                                SoundSource.HOSTILE, 0.34F, 1.1F);
+                    }
                     if (mob.stealsStoredResources() && type.isCollector() && target.getStoredResource() >= 4.0) {
                         target.setStoredResource(target.getStoredResource() - 2.0);
                         VillageSavedData.get(level).setDirty();

@@ -1,5 +1,6 @@
 package com.zottaks.clashcraft.entity;
 
+import com.zottaks.clashcraft.registry.ModSounds;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.damagesource.DamageSource;
@@ -48,6 +49,11 @@ public class GiantEntity extends ClashTroopEntity {
     @Override
     protected int getBaseXpReward() {
         return 12;
+    }
+
+    @Override
+    protected SoundEvent getAmbientSound() {
+        return ModSounds.GIANT_VOICE.get();
     }
 
     @Override

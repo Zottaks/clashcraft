@@ -713,7 +713,7 @@ public final class BuildingBlueprints {
             c.set(2, 3, 2, Blocks.OAK_PLANKS);
             c.slab(2, 4, 2, Blocks.OAK_SLAB, SlabType.BOTTOM);
         } else if (level == 2) {
-            // Lv2 (Archer): Cobble pad, archery target & overhanging oak/terracotta roof
+            // Lv2 (Archer + Goblin): Cobble pad, target and small loot accents under a terracotta roof
             c.fill(0, 0, 0, 4, 0, 4, Blocks.COBBLESTONE);
             c.fill(1, 0, 1, 3, 0, 3, Blocks.OAK_PLANKS);
             c.walls(1, 1, 1, 3, 2, 3, Blocks.OAK_PLANKS);
@@ -733,7 +733,7 @@ public final class BuildingBlueprints {
             c.fill(1, 4, 1, 3, 4, 3, Blocks.BROWN_TERRACOTTA);
             c.slab(2, 5, 2, Blocks.OAK_SLAB, SlabType.BOTTOM);
         } else if (level == 3) {
-            // Lv3 (Goblin): Spruce beams, cobble waist, taller red-brown roof & iron-bar window
+            // Lv3 (Giant + Wall Breaker): reinforced spruce-and-cobble hall; TNT/shield badge added below
             c.fill(0, 0, 0, 4, 0, 4, Blocks.COBBLESTONE);
             c.fill(1, 0, 1, 3, 0, 3, Blocks.SPRUCE_PLANKS);
             c.walls(1, 1, 1, 3, 1, 3, Blocks.COBBLESTONE);
@@ -755,7 +755,7 @@ public final class BuildingBlueprints {
             c.fill(1, 5, 1, 3, 5, 3, Blocks.RED_TERRACOTTA);
             c.set(2, 5, 2, Blocks.SPRUCE_PLANKS);
         } else {
-            // Lv4 (Giant): Stone-brick reinforced garrison hall with anvil weapon-rack & crested roof
+            // Lv4+ high-tier hall; per-level trophy below marks Wizard, Barbarian King or Archer Queen
             c.fill(0, 0, 0, 4, 0, 4, Blocks.STONE_BRICKS);
             c.fill(1, 0, 1, 3, 0, 3, Blocks.SPRUCE_PLANKS);
             c.set(2, 0, 4, Blocks.SMOOTH_STONE);
@@ -779,7 +779,34 @@ public final class BuildingBlueprints {
             c.set(2, 5, 2, Blocks.RED_TERRACOTTA);
             c.set(2, 6, 2, Blocks.STONE_BRICK_WALL);
         }
+        addBarracksTroopBadge(c, level);
         return c;
+    }
+
+    /** A small front-facing trophy that makes the newly unlocked troop readable at a glance. */
+    private static void addBarracksTroopBadge(Canvas canvas, int level) {
+        Block pedestal = switch (level) {
+            case 1 -> Blocks.OAK_PLANKS;
+            case 2 -> Blocks.COBBLESTONE;
+            case 3 -> Blocks.STONE_BRICKS;
+            case 4 -> Blocks.POLISHED_ANDESITE;
+            case 5 -> Blocks.GILDED_BLACKSTONE;
+            default -> Blocks.POLISHED_BLACKSTONE_BRICKS;
+        };
+        Block emblem = switch (level) {
+            case 1 -> Blocks.HAY_BLOCK; // Barbarian sparring dummy
+            case 2 -> Blocks.TARGET; // Archer target (Goblin loot accents are already nearby)
+            case 3 -> Blocks.TNT; // Wall Breaker, paired with the fortified Giant barracks
+            case 4 -> Blocks.AMETHYST_BLOCK; // Wizard focus crystal
+            case 5 -> Blocks.GOLD_BLOCK; // Barbarian King's crown and armor
+            default -> Blocks.PURPLE_GLAZED_TERRACOTTA; // Archer Queen's royal colors
+        };
+        canvas.set(2, 0, 0, pedestal);
+        canvas.set(2, 1, 0, emblem);
+        if (level == 3) canvas.set(2, 2, 0, Blocks.IRON_BLOCK); // Giant's heavy shield
+        if (level == 4) canvas.set(2, 2, 0, Blocks.ENCHANTING_TABLE);
+        if (level == 5) canvas.set(2, 2, 0, Blocks.GOLD_BLOCK);
+        if (level == 6) canvas.set(2, 2, 0, Blocks.AMETHYST_BLOCK);
     }
 
     // =========================================================================

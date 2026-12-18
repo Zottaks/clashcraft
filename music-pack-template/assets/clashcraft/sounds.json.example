@@ -2,14 +2,186 @@
   "music.village": {
     "replace": true,
     "sounds": [
-      { "name": "clashcraft:music/village_theme", "stream": true, "volume": 0.9 },
-      { "name": "clashcraft:music/village_theme_2", "stream": true, "volume": 0.9 }
+      {
+        "name": "clashcraft:music/village_theme",
+        "stream": true,
+        "volume": 0.9
+      },
+      {
+        "name": "clashcraft:music/village_theme_2",
+        "stream": true,
+        "volume": 0.9
+      }
     ]
   },
   "music.battle": {
     "replace": true,
     "sounds": [
-      { "name": "clashcraft:music/battle_theme", "stream": true, "volume": 0.95 }
+      {
+        "name": "clashcraft:music/battle_theme",
+        "stream": true,
+        "volume": 0.95
+      }
+    ]
+  },
+  "troop.barbarian.voice": {
+    "replace": true,
+    "sounds": [
+      {
+        "name": "clashcraft:troop/barbarian/voice",
+        "volume": 0.8,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "troop.barbarian.attack": {
+    "replace": true,
+    "sounds": [
+      {
+        "name": "clashcraft:troop/barbarian/attack",
+        "volume": 0.8,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "troop.archer.voice": {
+    "replace": true,
+    "sounds": [
+      {
+        "name": "clashcraft:troop/archer/voice",
+        "volume": 0.8,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "troop.archer.attack": {
+    "replace": true,
+    "sounds": [
+      {
+        "name": "clashcraft:troop/archer/attack",
+        "volume": 0.8,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "troop.goblin.voice": {
+    "replace": true,
+    "sounds": [
+      {
+        "name": "clashcraft:troop/goblin/voice",
+        "volume": 0.8,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "troop.goblin.attack": {
+    "replace": true,
+    "sounds": [
+      {
+        "name": "clashcraft:troop/goblin/attack",
+        "volume": 0.8,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "troop.giant.voice": {
+    "replace": true,
+    "sounds": [
+      {
+        "name": "clashcraft:troop/giant/voice",
+        "volume": 0.8,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "troop.giant.attack": {
+    "replace": true,
+    "sounds": [
+      {
+        "name": "clashcraft:troop/giant/attack",
+        "volume": 0.8,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "troop.wall_breaker.voice": {
+    "replace": true,
+    "sounds": [
+      {
+        "name": "clashcraft:troop/wall_breaker/voice",
+        "volume": 0.8,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "troop.wall_breaker.attack": {
+    "replace": true,
+    "sounds": [
+      {
+        "name": "clashcraft:troop/wall_breaker/attack",
+        "volume": 0.8,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "troop.wizard.voice": {
+    "replace": true,
+    "sounds": [
+      {
+        "name": "clashcraft:troop/wizard/voice",
+        "volume": 0.8,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "troop.wizard.attack": {
+    "replace": true,
+    "sounds": [
+      {
+        "name": "clashcraft:troop/wizard/attack",
+        "volume": 0.8,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "troop.barbarian_king.voice": {
+    "replace": true,
+    "sounds": [
+      {
+        "name": "clashcraft:troop/barbarian_king/voice",
+        "volume": 0.8,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "troop.barbarian_king.attack": {
+    "replace": true,
+    "sounds": [
+      {
+        "name": "clashcraft:troop/barbarian_king/attack",
+        "volume": 0.8,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "troop.archer_queen.voice": {
+    "replace": true,
+    "sounds": [
+      {
+        "name": "clashcraft:troop/archer_queen/voice",
+        "volume": 0.8,
+        "pitch": 1.0
+      }
+    ]
+  },
+  "troop.archer_queen.attack": {
+    "replace": true,
+    "sounds": [
+      {
+        "name": "clashcraft:troop/archer_queen/attack",
+        "volume": 0.8,
+        "pitch": 1.0
+      }
     ]
   }
 }

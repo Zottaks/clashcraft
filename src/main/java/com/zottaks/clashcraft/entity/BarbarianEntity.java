@@ -1,6 +1,7 @@
 package com.zottaks.clashcraft.entity;
 
 import net.minecraft.sounds.SoundEvent;
+import com.zottaks.clashcraft.registry.ModSounds;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
@@ -48,7 +49,7 @@ public class BarbarianEntity extends ClashTroopEntity {
 
     @Override
     protected SoundEvent getAmbientSound() {
-        return SoundEvents.VINDICATOR_AMBIENT;
+        return ModSounds.BARBARIAN_VOICE.get();
     }
 
     @Override

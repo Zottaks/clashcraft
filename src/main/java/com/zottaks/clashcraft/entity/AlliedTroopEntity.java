@@ -2,6 +2,7 @@ package com.zottaks.clashcraft.entity;
 
 import com.zottaks.clashcraft.army.TroopLevelStats;
 import com.zottaks.clashcraft.army.TroopType;
+import com.zottaks.clashcraft.registry.ModSounds;
 import com.zottaks.clashcraft.village.VillageFx;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -10,6 +11,7 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
@@ -89,6 +91,21 @@ public class AlliedTroopEntity extends PathfinderMob {
 
     public int getTroopLevel() {
         return Math.max(1, this.entityData.get(DATA_TROOP_LEVEL));
+    }
+
+    @Override
+    protected SoundEvent getAmbientSound() {
+        return ModSounds.voice(getTroopType());
+    }
+
+    @Override
+    protected SoundEvent getHurtSound(DamageSource source) {
+        return SoundEvents.PLAYER_HURT;
+    }
+
+    @Override
+    protected SoundEvent getDeathSound() {
+        return SoundEvents.PLAYER_DEATH;
     }
 
     public UUID getOwnerId() {
@@ -507,7 +524,7 @@ public class AlliedTroopEntity extends PathfinderMob {
                     if (type == TroopType.WIZARD) {
                         spawnWizardFireballTrail(sl, troop.getEyePosition(), hitPos, troop.getTroopLevel());
                         VillageFx.playSound(sl, troop.getX(), troop.getEyeY(), troop.getZ(),
-                                SoundEvents.BLAZE_SHOOT, SoundSource.PLAYERS, 0.68F, 1.12F);
+                                ModSounds.attack(type), SoundSource.PLAYERS, 0.68F, 1.12F);
                         VillageFx.spawnParticles(sl, ParticleTypes.EXPLOSION, hitPos.x, hitPos.y, hitPos.z,
                                 1, 0.12, 0.12, 0.12, 0.0);
                         com.zottaks.clashcraft.battle.BattleService.damageBuilding(sl, session, active, dmg, hitPos);
@@ -529,13 +546,14 @@ public class AlliedTroopEntity extends PathfinderMob {
                                     Mth.lerp(t, from.z, hitPos.z),
                                     1, 0.01, 0.01, 0.01, 0.0);
                         }
-                        VillageFx.playSound(sl, from.x, from.y, from.z, SoundEvents.ARROW_SHOOT, SoundSource.PLAYERS, 0.55F, 1.3F);
+                        VillageFx.playSound(sl, from.x, from.y, from.z,
+                                ModSounds.attack(type), SoundSource.PLAYERS, 0.6F, type == TroopType.ARCHER_QUEEN ? 1.2F : 1.3F);
                         com.zottaks.clashcraft.battle.BattleService.damageBuilding(sl, session, active, dmg, hitPos);
                     } else {
                         VillageFx.spawnParticles(sl, ParticleTypes.CRIT, hitPos.x, hitPos.y, hitPos.z, 3, 0.2, 0.2, 0.2, 0.04);
                         VillageFx.playSound(sl, hitPos.x, hitPos.y, hitPos.z,
-                                type == TroopType.GIANT ? SoundEvents.IRON_GOLEM_ATTACK : SoundEvents.WOOD_HIT,
-                                SoundSource.PLAYERS, 0.55F, type == TroopType.GOBLIN ? 1.35F : 0.95F);
+                                ModSounds.attack(type), SoundSource.PLAYERS, 0.62F,
+                                type == TroopType.GOBLIN ? 1.35F : (type == TroopType.BARBARIAN_KING ? 0.82F : 0.95F));
                         com.zottaks.clashcraft.battle.BattleService.damageBuilding(sl, session, active, dmg, hitPos);
                     }
                     if (active.isDestroyed()) {
@@ -626,7 +644,7 @@ public class AlliedTroopEntity extends PathfinderMob {
             VillageFx.spawnParticles(sl, ParticleTypes.FLAME, blast.x, blast.y, blast.z, 16, 0.65, 0.4, 0.65, 0.09);
             VillageFx.spawnParticles(sl, ParticleTypes.CLOUD, blast.x, blast.y, blast.z, 14, 0.75, 0.35, 0.75, 0.07);
             VillageFx.playSound(sl, blast.x, blast.y, blast.z,
-                    SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 0.95F, 1.15F);
+                    ModSounds.attack(TroopType.WALL_BREAKER), SoundSource.PLAYERS, 0.88F, 1.15F);
             VillageFx.playSound(sl, troop.getX(), troop.getY(), troop.getZ(),
                     SoundEvents.SKELETON_DEATH, SoundSource.PLAYERS, 0.7F, 1.35F);
 

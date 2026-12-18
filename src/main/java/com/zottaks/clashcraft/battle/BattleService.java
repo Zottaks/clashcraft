@@ -10,6 +10,7 @@ import com.zottaks.clashcraft.entity.WizardGarrisonEntity;
 import com.zottaks.clashcraft.entity.MortarShellEntity;
 import com.zottaks.clashcraft.network.SyncBattlePayload;
 import com.zottaks.clashcraft.registry.ModEntities;
+import com.zottaks.clashcraft.registry.ModSounds;
 import com.zottaks.clashcraft.village.ArmyService;
 import com.zottaks.clashcraft.village.PlayerVillage;
 import com.zottaks.clashcraft.village.VillageChunkLoader;
@@ -540,13 +541,13 @@ public final class BattleService {
                 case ARCHER_TOWER -> {
                     aimBattleArcher(level, b, impact);
                     spawnTrail(level, muzzle, impact, ParticleTypes.CRIT, 10, 0.6);
-                    VillageFx.playSound(level, muzzle.x, muzzle.y, muzzle.z, SoundEvents.ARROW_SHOOT, SoundSource.BLOCKS, 0.8F, 1.25F);
+                    VillageFx.playSound(level, muzzle.x, muzzle.y, muzzle.z, ModSounds.ARCHER_ATTACK.get(), SoundSource.BLOCKS, 0.8F, 1.18F);
                 }
                 case WIZARD_TOWER -> {
                     aimBattleWizard(level, b, impact);
                     spawnTrail(level, muzzle, impact, ParticleTypes.WITCH, 12, 0.55);
                     VillageFx.spawnParticles(level, ParticleTypes.DRAGON_BREATH, impact.x, impact.y, impact.z, 12, 0.85, 0.4, 0.85, 0.03);
-                    VillageFx.playSound(level, muzzle.x, muzzle.y, muzzle.z, SoundEvents.EVOKER_CAST_SPELL, SoundSource.BLOCKS, 0.85F, 1.35F);
+                    VillageFx.playSound(level, muzzle.x, muzzle.y, muzzle.z, ModSounds.WIZARD_ATTACK.get(), SoundSource.BLOCKS, 0.8F, 1.22F);
                 }
                 default -> { }
             }
