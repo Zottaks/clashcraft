@@ -1663,7 +1663,7 @@ public class RtsScreen extends Screen {
                                     String.format(java.util.Locale.ROOT, "%.1f", lv1.minAttackRange()),
                                     Math.round(lv1.attackRange()))
                             : Component.translatable("gui.clashcraft.defense_range", Math.round(lv1.attackRange()));
-                    Component power = type == BuildingType.AIR_SWEEPER
+                    var power = type == BuildingType.AIR_SWEEPER
                             ? Component.translatable("gui.clashcraft.defense_push", String.format(java.util.Locale.ROOT, "%.1f", lv1.attackDamage()))
                             : Component.translatable("gui.clashcraft.defense_dmg", Math.round(lv1.attackDamage()));
                     tip.add(power.withStyle(type == BuildingType.AIR_SWEEPER ? ChatFormatting.AQUA : ChatFormatting.RED)
