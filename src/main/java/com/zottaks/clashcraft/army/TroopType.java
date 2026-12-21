@@ -92,7 +92,7 @@ public enum TroopType {
             )
     ),
     BALLOON(
-            "balloon", 4, 5, 55, 0.26, 2.0, 30, false, 1.25F, 0xFFE879F9,
+            "balloon", 4, 5, 55, 0.26, 2.0, 30, false, 1.25F, 0xFFE33B3B,
             () -> Items.FIREWORK_ROCKET,
             List.of(
                     new TroopLevelStats(1, 2, 125.0F, 28.0F, 150L, 0L, 0),

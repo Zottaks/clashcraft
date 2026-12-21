@@ -13,7 +13,7 @@ public final class BalloonTroopRenderer extends MobRenderer<AlliedTroopEntity, B
 
     @Override
     protected void scale(AlliedTroopEntity entity, PoseStack poseStack, float partialTickTime) {
-        float scale = entity.getTroopType().getVisualScale() / 1.10F;
+        float scale = entity.getTroopType().getVisualScale() / 0.90F;
         poseStack.scale(scale, scale, scale);
         this.shadowRadius = 0.55F * scale;
     }
