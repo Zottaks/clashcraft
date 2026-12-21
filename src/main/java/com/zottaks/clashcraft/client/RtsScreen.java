@@ -2898,7 +2898,7 @@ public class RtsScreen extends Screen {
                     BuildingInstance moving = ClientVillageData.findBuilding(movingId);
                     RtsRaycast.Ray ray = RtsRaycast.screenToWorldRay(mouseX, mouseY, this.width, this.height);
                     BlockPos destination = moving == null ? null : RtsRaycast.pickGroundForBuilding(ray, moving.getType());
-                    if (destination != null) {
+                    if (destination != null && validateMoveClient(moving, destination) == null) {
                         PacketDistributor.sendToServer(new MoveBuildingPayload(movingId, destination));
                         selectedBuildingId = movingId;
                         playClick();

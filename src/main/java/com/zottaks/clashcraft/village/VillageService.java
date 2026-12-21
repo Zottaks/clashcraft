@@ -35,6 +35,12 @@ import java.util.UUID;
 public final class VillageService {
     private static final double MAX_PLACEMENT_DISTANCE_SQR = 220.0 * 220.0;
 
+    private static boolean isWithinPlacementDistance(ServerPlayer player, BlockPos origin) {
+        double dx = player.getX() - (origin.getX() + 0.5);
+        double dz = player.getZ() - (origin.getZ() + 0.5);
+        return dx * dx + dz * dz <= MAX_PLACEMENT_DISTANCE_SQR;
+    }
+
     private VillageService() {
     }
 
@@ -352,9 +358,10 @@ public final class VillageService {
         String[] firstErrorArgs = new String[0];
         BlockPos lastPlaced = null;
 
-        for (BlockPos origin : unique) {
+        for (BlockPos requestedOrigin : unique) {
             if (placed >= 100) break;
-            if (player.blockPosition().distSqr(origin) > MAX_PLACEMENT_DISTANCE_SQR || !level.isLoaded(origin)) {
+            BlockPos origin = new BlockPos(requestedOrigin.getX(), th.getOrigin().getY(), requestedOrigin.getZ());
+            if (!isWithinPlacementDistance(player, origin) || !level.isLoaded(origin)) {
                 if (firstError == null) firstError = "msg.clashcraft.err.terrain";
                 continue;
             }
@@ -430,7 +437,7 @@ public final class VillageService {
             sendFeedback(player, "msg.clashcraft.err.craft_th", true);
             return;
         }
-        if (player.blockPosition().distSqr(origin) > MAX_PLACEMENT_DISTANCE_SQR) {
+        if (!isWithinPlacementDistance(player, origin)) {
             sendFeedback(player, "msg.clashcraft.err.terrain", true);
             return;
         }
@@ -448,6 +455,9 @@ public final class VillageService {
             return;
         }
 
+        // Buildings are placed on the leveled village floor, never at a Y coordinate supplied
+        // by a ray that may have hit the top of another building.
+        origin = new BlockPos(origin.getX(), townHall.getOrigin().getY(), origin.getZ());
         if (!VillageTerritory.isInsideBuildArea(townHall, origin, type)) {
             sendFeedback(player, "msg.clashcraft.err.border", true);
             return;
@@ -561,7 +571,7 @@ public final class VillageService {
     public static void tryMoveBuilding(ServerPlayer player, UUID buildingId, BlockPos newOrigin) {
         if (BattleService.isInBattle(player.getUUID()) || newOrigin == null) return;
         ServerLevel level = player.serverLevel();
-        if (player.blockPosition().distSqr(newOrigin) > MAX_PLACEMENT_DISTANCE_SQR || !level.isLoaded(newOrigin)) {
+        if (!isWithinPlacementDistance(player, newOrigin) || !level.isLoaded(newOrigin)) {
             sendFeedback(player, "msg.clashcraft.err.terrain", true);
             return;
         }
@@ -580,12 +590,18 @@ public final class VillageService {
             sendFeedback(player, "msg.clashcraft.err.busy", true);
             return;
         }
+        BuildingInstance townHall = village.getTownHall();
+        if (townHall == null) {
+            sendFeedback(player, "msg.clashcraft.err.border", true);
+            return;
+        }
+        // Ignore the packet's Y coordinate: the ray can hit a building roof while dragging.
+        newOrigin = new BlockPos(newOrigin.getX(), townHall.getOrigin().getY(), newOrigin.getZ());
         if (building.getOrigin().equals(newOrigin)) {
             sendFeedback(player, "msg.clashcraft.move_same", false);
             return;
         }
-        BuildingInstance townHall = village.getTownHall();
-        if (townHall == null || !VillageTerritory.isInsideBuildArea(townHall, newOrigin, building.getType())) {
+        if (!VillageTerritory.isInsideBuildArea(townHall, newOrigin, building.getType())) {
             sendFeedback(player, "msg.clashcraft.err.border", true);
             return;
         }

@@ -484,10 +484,9 @@ public final class VillageTerritory {
                         Block block = level.getBlockState(decorPos).getBlock();
                         BlockState replacement = null;
                         boolean foliage = block == Blocks.SPRUCE_LEAVES || block == Blocks.SNOW_BLOCK
-                                || block == Blocks.SAND || block == Blocks.SMOOTH_SANDSTONE || block == Blocks.BLACKSTONE;
-                        boolean generatedScenery = block == Blocks.SPRUCE_LOG || block == Blocks.SPRUCE_LEAVES
-                                || block == Blocks.SANDSTONE || block == Blocks.SMOOTH_SANDSTONE || block == Blocks.SAND
-                                || block == Blocks.PACKED_ICE || block == Blocks.SNOW_BLOCK || block == Blocks.BASALT || block == Blocks.BLACKSTONE;
+                                || block == Blocks.SAND || block == Blocks.SMOOTH_SANDSTONE || block == Blocks.BLACKSTONE
+                                || block == Blocks.CACTUS || block == Blocks.DEAD_BUSH;
+                        boolean generatedScenery = isGeneratedSceneryBlock(block);
                         if (generatedScenery) {
                             replacement = switch (skin) {
                                 case CLASSIC -> foliage
@@ -520,6 +519,95 @@ public final class VillageTerritory {
             placeBorderPost(level, cx - b, cy, cz + i, skin);
             placeBorderPost(level, cx + b, cy, cz + i, skin);
         }
+        applyThemedPerimeterScenery(level, cx, cy, cz, data, skin);
+    }
+
+    /** Adds recognizable theme-specific props beyond the playable square (cacti, ice spires, etc.). */
+    private static void applyThemedPerimeterScenery(ServerLevel level, int cx, int cy, int cz,
+                                                     VillageSavedData data, BaseSkin skin) {
+        for (int dx = -BORDER_HALF + 5; dx <= BORDER_HALF - 5; dx += 9) {
+            for (int dz = -BORDER_HALF + 5; dz <= BORDER_HALF - 5; dz += 9) {
+                int distance = Math.max(Math.abs(dx), Math.abs(dz));
+                if (distance < BUILD_HALF + 4 || distance > BORDER_HALF - 3
+                        || ((Math.abs(dx) <= 3 || Math.abs(dz) <= 3) && distance < BUILD_HALF + 8)) {
+                    continue;
+                }
+                int x = cx + dx;
+                int z = cz + dz;
+                if (!level.hasChunk(x >> 4, z >> 4) || isColumnProtected(data, x, cy, z)) continue;
+
+                // Clear only known/generated scenery in a small patch so a skin switch replaces
+                // old cacti or ice formations instead of stacking a second theme on top of them.
+                for (int ox = -1; ox <= 1; ox++) {
+                    for (int oz = -1; oz <= 1; oz++) {
+                        int clearX = x + ox;
+                        int clearZ = z + oz;
+                        if (isColumnProtected(data, clearX, cy, clearZ)) continue;
+                        for (int y = cy + 1; y <= cy + 5; y++) {
+                            BlockPos pos = new BlockPos(clearX, y, clearZ);
+                            Block block = level.getBlockState(pos).getBlock();
+                            if (isGeneratedSceneryBlock(block) || block == Blocks.DEAD_BUSH) {
+                                level.setBlock(pos, Blocks.AIR.defaultBlockState(), FLAGS);
+                            }
+                        }
+                    }
+                }
+
+                int variant = Math.floorMod((x * 73428767) ^ (z * 912931), 4);
+                BlockPos base = new BlockPos(x, cy + 1, z);
+                switch (skin) {
+                    case DESERT -> {
+                        if (variant <= 1 && level.getBlockState(base).isAir()
+                                && cactusNeighborsClear(level, base)) {
+                            int height = 1 + Math.floorMod(x + z, 3);
+                            for (int y = 0; y < height; y++) {
+                                setSafe(level, base.above(y), Blocks.CACTUS.defaultBlockState());
+                            }
+                        } else if (variant == 2 && level.getBlockState(base).isAir()) {
+                            setSafe(level, base, Blocks.DEAD_BUSH.defaultBlockState());
+                        }
+                    }
+                    case FROST -> {
+                        if (variant != 0 && level.getBlockState(base).isAir()) {
+                            int height = 2 + Math.floorMod(x - z, 3);
+                            for (int y = 0; y < height; y++) {
+                                setSafe(level, base.above(y), (y == height - 1 ? Blocks.ICE : Blocks.PACKED_ICE).defaultBlockState());
+                            }
+                        }
+                    }
+                    case VOLCANIC -> {
+                        if (variant != 0 && level.getBlockState(base).isAir()) {
+                            setSafe(level, base, Blocks.MAGMA_BLOCK.defaultBlockState());
+                            int height = 1 + Math.floorMod(z - x, 3);
+                            for (int y = 1; y <= height; y++) {
+                                setSafe(level, base.above(y), Blocks.BASALT.defaultBlockState());
+                            }
+                        }
+                    }
+                    case CLASSIC -> {
+                        if (variant == 0 && level.getBlockState(base).isAir()) {
+                            BlockState leaves = Blocks.SPRUCE_LEAVES.defaultBlockState()
+                                    .setValue(LeavesBlock.PERSISTENT, true);
+                            placePineTree(level, x, cy + 1, z, 3 + Math.floorMod(x - z, 3), leaves);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static boolean cactusNeighborsClear(ServerLevel level, BlockPos base) {
+        return level.getBlockState(base.north()).isAir() && level.getBlockState(base.south()).isAir()
+                && level.getBlockState(base.east()).isAir() && level.getBlockState(base.west()).isAir();
+    }
+
+    private static boolean isGeneratedSceneryBlock(Block block) {
+        return block == Blocks.SPRUCE_LOG || block == Blocks.SPRUCE_LEAVES
+                || block == Blocks.AZALEA_LEAVES || block == Blocks.FLOWERING_AZALEA_LEAVES
+                || block == Blocks.OAK_LEAVES || block == Blocks.SANDSTONE || block == Blocks.SMOOTH_SANDSTONE
+                || block == Blocks.SAND || block == Blocks.PACKED_ICE || block == Blocks.ICE
+                || block == Blocks.SNOW_BLOCK || block == Blocks.BASALT || block == Blocks.BLACKSTONE
+                || block == Blocks.CACTUS || block == Blocks.MAGMA_BLOCK || block == Blocks.DEAD_BUSH;
     }
 
     private static boolean isColumnProtected(VillageSavedData data, int x, int baseY, int z) {

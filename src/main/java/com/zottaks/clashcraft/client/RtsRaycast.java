@@ -89,9 +89,18 @@ public final class RtsRaycast {
                 && ClientVillageData.overlapsAny(hitPos, type)) {
             hitPos = hitPos.relative(hit.getDirection());
         }
-        int groundY = BuildingBuilder.findGroundY(level, hitPos.getX(), hitPos.getY(), hitPos.getZ());
-        if (groundY == Integer.MIN_VALUE) {
-            groundY = hitPos.getY();
+        // Inside the village the floor is leveled to the Town Hall's base Y. A ray can hit
+        // the top of a building while dragging it, so using hitPos.Y here would make the
+        // destination float above the ground (and let it visually stack on another building).
+        BuildingInstance townHall = ClientVillageData.getTownHall();
+        int groundY;
+        if (townHall != null && ClientVillageData.isInsideBorder(hitPos, type)) {
+            groundY = townHall.getOrigin().getY();
+        } else {
+            groundY = BuildingBuilder.findGroundY(level, hitPos.getX(), hitPos.getY(), hitPos.getZ());
+            if (groundY == Integer.MIN_VALUE) {
+                groundY = hitPos.getY();
+            }
         }
         int originX = hitPos.getX() - type.getSizeX() / 2;
         int originZ = hitPos.getZ() - type.getSizeZ() / 2;
@@ -121,9 +130,14 @@ public final class RtsRaycast {
         BlockPos hitPos = hit.getBlockPos();
         BuildingInstance th = ClientVillageData.getTownHall();
         int hintY = th != null ? th.getOrigin().getY() : hitPos.getY();
-        int groundY = BuildingBuilder.findGroundY(level, hitPos.getX(), hintY, hitPos.getZ());
-        if (groundY == Integer.MIN_VALUE) {
+        int groundY;
+        if (th != null && ClientVillageData.isInsideBorder(hitPos, BuildingType.WALL)) {
             groundY = hintY;
+        } else {
+            groundY = BuildingBuilder.findGroundY(level, hitPos.getX(), hintY, hitPos.getZ());
+            if (groundY == Integer.MIN_VALUE) {
+                groundY = hintY;
+            }
         }
         return new BlockPos(hitPos.getX(), groundY, hitPos.getZ());
     }
