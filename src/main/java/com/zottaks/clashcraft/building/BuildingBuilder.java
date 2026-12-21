@@ -114,7 +114,8 @@ public final class BuildingBuilder {
                 building.getLevel(),
                 building.getTargetLevel()
         );
-        applyCanvas(level, building.getOrigin(), canvas, building.getType() == BuildingType.CANNON ? building.getRotation() : 0);
+        applyCanvas(level, building.getOrigin(), canvas,
+                isManuallyRotatable(building.getType()) ? building.getRotation() : 0);
         spawnParticlesAndSound(level, building, false);
     }
 
@@ -130,11 +131,19 @@ public final class BuildingBuilder {
      * Places a procedural blueprint directly at {@code origin} without needing a {@link BuildingInstance}.
      */
     public static void placeBlueprintDirect(ServerLevel level, BlockPos origin, BuildingType type, int levelNum) {
+        placeBlueprintDirect(level, origin, type, levelNum, 0);
+    }
+
+    public static void placeBlueprintDirect(ServerLevel level, BlockPos origin, BuildingType type, int levelNum, int rotation) {
         BuildingBlueprints.Canvas canvas = BuildingBlueprints.build(type, levelNum);
-        applyCanvas(level, origin, canvas);
+        applyCanvas(level, origin, canvas, isManuallyRotatable(type) ? rotation : 0);
         if (type.isWall()) {
             updateAdjacentWalls(level, origin, type);
         }
+    }
+
+    public static boolean isManuallyRotatable(BuildingType type) {
+        return type == BuildingType.CANNON || type == BuildingType.AIR_SWEEPER;
     }
 
     /**
@@ -191,7 +200,8 @@ public final class BuildingBuilder {
             );
         } else {
             BuildingBlueprints.Canvas canvas = BuildingBlueprints.build(building.getType(), building.getLevel());
-            applyCanvas(level, building.getOrigin(), canvas, building.getType() == BuildingType.CANNON ? building.getRotation() : 0);
+            applyCanvas(level, building.getOrigin(), canvas,
+                    isManuallyRotatable(building.getType()) ? building.getRotation() : 0);
         }
         if (building.getType().isWall()) {
             updateAdjacentWalls(level, building.getOrigin(), building.getType());

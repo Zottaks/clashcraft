@@ -24,6 +24,7 @@ import com.zottaks.clashcraft.network.PlaceBuildingPayload;
 import com.zottaks.clashcraft.network.MoveBuildingPayload;
 import com.zottaks.clashcraft.network.PlaceWallLinePayload;
 import com.zottaks.clashcraft.network.ReturnHomePayload;
+import com.zottaks.clashcraft.network.RotateBuildingPayload;
 import com.zottaks.clashcraft.network.SelectBaseSkinPayload;
 import com.zottaks.clashcraft.network.StartRaidPayload;
 import com.zottaks.clashcraft.network.StartResearchPayload;
@@ -807,10 +808,11 @@ public class RtsScreen extends Screen {
         boolean showWallRow = !b.isBusy() && type.isWall() && b.getLevel() > 0;
         List<BuildingInstance> allSameLevelWalls = showWallRow ? findAllWallsOfLevel(b.getLevel()) : List.of();
         boolean showWallAll = showWallRow && multiWall && allSameLevelWalls.size() > wallBatch.size();
+        boolean showRotate = !b.isBusy() && b.getLevel() > 0 && BuildingBuilder.isManuallyRotatable(type);
         boolean showUpgrade = !b.isBusy() && type.isUpgradeable();
         boolean showDemolish = !multiWall;
         int count = 1 + (showCollect ? 1 : 0) + (showArmyBtn ? 1 : 0) + (showLabBtn ? 1 : 0)
-                + (showWallRow ? 1 : 0) + (showWallAll ? 1 : 0)
+                + (showWallRow ? 1 : 0) + (showWallAll ? 1 : 0) + (showRotate ? 1 : 0)
                 + (showUpgrade ? 1 : 0) + (showDemolish ? 1 : 0);
         int totalW = count * btnW + (count - 1) * gap;
         int startX = centerX - totalW / 2;
@@ -832,6 +834,29 @@ public class RtsScreen extends Screen {
         }
         uiBounds.add(infoRect);
         bx += btnW + gap;
+
+        if (showRotate) {
+            Rect rotateRect = new Rect(bx, btnY, btnW, btnH);
+            boolean rotateHover = !showInfoPopup && rotateRect.contains(mouseX, mouseY);
+            CocUiStyle.drawGlossyButton(g, rotateRect.x, rotateRect.y, btnW, btnH,
+                    CocUiStyle.BTN_BLUE, CocUiStyle.BTN_BLUE_HOVER, rotateHover, true);
+            g.renderItem(ICON_COMPASS, rotateRect.x + (btnW - 16) / 2, rotateRect.y + 5);
+            CocUiStyle.drawOutlinedCenteredString(g, this.font, Component.translatable("gui.clashcraft.rotate"),
+                    rotateRect.x + btnW / 2, rotateRect.y + btnH - 13, 0xFFFFFFFF);
+            UUID rotateId = b.getId();
+            if (!showInfoPopup) {
+                dynamicButtons.add(new ClickRegion(rotateRect, true, () -> {
+                    playClick();
+                    PacketDistributor.sendToServer(new RotateBuildingPayload(rotateId, (b.getRotation() + 1) & 3));
+                }));
+            }
+            if (rotateHover) {
+                pendingTooltip = List.of(Component.translatable("gui.clashcraft.rotate_building_tip")
+                        .withStyle(ChatFormatting.AQUA));
+            }
+            uiBounds.add(rotateRect);
+            bx += btnW + gap;
+        }
 
         // 2. Collect button
         if (showCollect) {
@@ -1186,14 +1211,18 @@ public class RtsScreen extends Screen {
         } else if (type.isLaboratory()) {
             g.drawString(this.font, Component.translatable("gui.clashcraft.lab_bonus", Math.max(1, b.getLevel()) + 1), sx, sy, 0xFF0E5A8A, false);
         } else if (type.isDefense()) {
-            g.drawString(this.font, Component.translatable("gui.clashcraft.defense_dmg", Math.round(stats.attackDamage())), sx, sy, 0xFF991B1B, false);
+            Component defensePower = type == BuildingType.AIR_SWEEPER
+                    ? Component.translatable("gui.clashcraft.defense_push", String.format(java.util.Locale.ROOT, "%.1f", stats.attackDamage()))
+                    : Component.translatable("gui.clashcraft.defense_dmg", Math.round(stats.attackDamage()));
+            g.drawString(this.font, defensePower, sx, sy, type == BuildingType.AIR_SWEEPER ? 0xFF0E7490 : 0xFF991B1B, false);
             Component rangeText = stats.minAttackRange() > 0.0
                     ? Component.translatable("gui.clashcraft.defense_range_min",
                             String.format(java.util.Locale.ROOT, "%.1f", stats.minAttackRange()),
                             Math.round(stats.attackRange()))
                     : Component.translatable("gui.clashcraft.defense_range", Math.round(stats.attackRange()));
             g.drawString(this.font, rangeText, sx, sy + 12, 0xFF0E5A8A, false);
-            Component targetText = Component.translatable(stats.targetsAir() ? "gui.clashcraft.target_both" : "gui.clashcraft.target_ground");
+            Component targetText = Component.translatable(type.targetsOnlyAir() ? "gui.clashcraft.target_air"
+                    : (stats.targetsAir() ? "gui.clashcraft.target_both" : "gui.clashcraft.target_ground"));
             g.drawString(this.font, targetText, sx, sy + 24, CocUiStyle.TEXT_DARK_MUTED, false);
             if (stats.splashRadius() > 0.0) {
                 g.drawString(this.font, Component.translatable("gui.clashcraft.defense_splash"), sx, sy + 36, 0xFF7E1594, false);
@@ -1634,10 +1663,15 @@ public class RtsScreen extends Screen {
                                     String.format(java.util.Locale.ROOT, "%.1f", lv1.minAttackRange()),
                                     Math.round(lv1.attackRange()))
                             : Component.translatable("gui.clashcraft.defense_range", Math.round(lv1.attackRange()));
-                    tip.add(Component.translatable("gui.clashcraft.defense_dmg", Math.round(lv1.attackDamage())).withStyle(ChatFormatting.RED)
+                    Component power = type == BuildingType.AIR_SWEEPER
+                            ? Component.translatable("gui.clashcraft.defense_push", String.format(java.util.Locale.ROOT, "%.1f", lv1.attackDamage()))
+                            : Component.translatable("gui.clashcraft.defense_dmg", Math.round(lv1.attackDamage()));
+                    tip.add(power.withStyle(type == BuildingType.AIR_SWEEPER ? ChatFormatting.AQUA : ChatFormatting.RED)
                             .append(Component.literal(" • ").withStyle(ChatFormatting.DARK_GRAY))
                             .append(rangeComp.copy().withStyle(ChatFormatting.AQUA)));
-                    tip.add(Component.translatable(lv1.targetsAir() ? "gui.clashcraft.target_both" : "gui.clashcraft.target_ground").withStyle(ChatFormatting.YELLOW));
+                    String targetKey = type.targetsOnlyAir() ? "gui.clashcraft.target_air"
+                            : (lv1.targetsAir() ? "gui.clashcraft.target_both" : "gui.clashcraft.target_ground");
+                    tip.add(Component.translatable(targetKey).withStyle(ChatFormatting.YELLOW));
                     if (lv1.splashRadius() > 0.0) {
                         tip.add(Component.translatable("gui.clashcraft.defense_splash").withStyle(ChatFormatting.LIGHT_PURPLE));
                     }

@@ -289,6 +289,15 @@ public enum BuildingType {
                     BuildingLevelStats.defense(3, 5, 1800, 0, 40, 6, 24.0, 10.0F, 20, 0.0, true)
             )
     ),
+    AIR_SWEEPER(
+            "air_sweeper", ShopCategory.DEFENSE, 3, 3, 6, 0xFF38BDF8,
+            () -> Items.WIND_CHARGE, new int[]{0, 0, 1, 1}, null, null,
+            List.of(
+                    BuildingLevelStats.defenseWithBlindSpot(1, 2, 700, 0, 10, 4, 1.5, 12.0, 2.4F, 60, 0.0, true),
+                    BuildingLevelStats.defenseWithBlindSpot(2, 3, 1400, 0, 16, 5, 1.5, 14.0, 3.2F, 55, 0.0, true),
+                    BuildingLevelStats.defenseWithBlindSpot(3, 3, 2500, 0, 24, 6, 1.5, 16.0, 4.0F, 50, 0.0, true)
+            )
+    ),
     MINE(
             "mine", ShopCategory.DEFENSE, 1, 1, 1, 0xFFDC2626,
             () -> Items.TNT, new int[]{0, 2, 4, 6}, null, null,
@@ -450,11 +459,12 @@ public enum BuildingType {
     }
 
     public boolean isDefense() {
-        return this == CANNON || this == ARCHER_TOWER || this == WIZARD_TOWER || this == MORTAR || this == AIR_DEFENSE || this == MINE;
+        return this == CANNON || this == ARCHER_TOWER || this == WIZARD_TOWER || this == MORTAR
+                || this == AIR_DEFENSE || this == AIR_SWEEPER || this == MINE;
     }
 
     public boolean targetsOnlyAir() {
-        return this == AIR_DEFENSE;
+        return this == AIR_DEFENSE || this == AIR_SWEEPER;
     }
 
     public boolean isTrap() {

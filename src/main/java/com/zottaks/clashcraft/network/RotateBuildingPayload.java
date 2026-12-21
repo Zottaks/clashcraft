@@ -28,7 +28,7 @@ public record RotateBuildingPayload(UUID buildingId, int rotation) implements Cu
     public static void handle(RotateBuildingPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer player) {
-                VillageService.rotateCannon(player, payload.buildingId(), payload.rotation());
+                VillageService.rotateBuilding(player, payload.buildingId(), payload.rotation());
             }
         });
     }

@@ -215,6 +215,7 @@ public final class BuildingBlueprints {
             case WIZARD_TOWER -> buildWizardTower(clamped);
             case MORTAR -> buildMortar(clamped);
             case AIR_DEFENSE -> buildAirDefense(clamped);
+            case AIR_SWEEPER -> buildAirSweeper(clamped);
             case MINE -> buildMine();
         };
         if (clamped >= 4) addHighLevelCrest(canvas, type, clamped);
@@ -1184,6 +1185,49 @@ public final class BuildingBlueprints {
         c.set(1, 5, 1, Blocks.LIGHTNING_ROD);
         c.set(0, 2, 1, Blocks.LIGHTNING_ROD);
         c.set(2, 2, 1, Blocks.LIGHTNING_ROD);
+        return c;
+    }
+
+    // A compact CoC-style Air Sweeper: raised turntable, framed fan housing, and a directional nozzle.
+    private static Canvas buildAirSweeper(int level) {
+        Canvas c = new Canvas(3, 6, 3);
+        Block base = level >= 3 ? Blocks.POLISHED_ANDESITE : (level == 2 ? Blocks.COBBLESTONE : Blocks.COARSE_DIRT);
+        c.fill(0, 0, 0, 2, 0, 2, base);
+        Block trim = level >= 3 ? Blocks.CUT_COPPER : (level == 2 ? Blocks.IRON_BLOCK : Blocks.COPPER_BLOCK);
+        c.set(0, 0, 0, trim);
+        c.set(2, 0, 0, trim);
+        c.set(0, 0, 2, trim);
+        c.set(2, 0, 2, trim);
+
+        // Swivel pedestal and reinforced rear housing.
+        c.set(1, 1, 1, level >= 3 ? Blocks.COPPER_BLOCK : Blocks.IRON_BLOCK);
+        c.set(1, 2, 1, Blocks.POLISHED_ANDESITE);
+        c.set(0, 1, 0, Blocks.IRON_BARS);
+        c.set(2, 1, 0, Blocks.IRON_BARS);
+        c.set(0, 2, 0, Blocks.CHAIN);
+        c.set(2, 2, 0, Blocks.CHAIN);
+        c.set(1, 2, 0, level >= 2 ? Blocks.COPPER_BLOCK : Blocks.OAK_PLANKS);
+
+        // The front faces south at rotation zero; rotating the square blueprint turns the whole fan.
+        c.set(0, 2, 2, level >= 3 ? Blocks.CUT_COPPER : Blocks.IRON_BLOCK);
+        c.set(2, 2, 2, level >= 3 ? Blocks.CUT_COPPER : Blocks.IRON_BLOCK);
+        c.set(0, 3, 2, Blocks.IRON_BARS);
+        c.set(2, 3, 2, Blocks.IRON_BARS);
+        c.set(1, 3, 1, level >= 2 ? Blocks.COPPER_BLOCK : Blocks.IRON_BLOCK);
+        c.set(1, 3, 2, Blocks.DISPENSER.defaultBlockState().setValue(DispenserBlock.FACING, Direction.SOUTH));
+        c.set(1, 4, 2, level >= 3 ? Blocks.LIGHT_BLUE_STAINED_GLASS : Blocks.CYAN_STAINED_GLASS);
+        c.set(0, 4, 1, Blocks.COPPER_TRAPDOOR);
+        c.set(2, 4, 1, Blocks.COPPER_TRAPDOOR);
+        c.set(1, 4, 0, level >= 2 ? Blocks.LIGHTNING_ROD : Blocks.IRON_BARS);
+        if (level >= 2) {
+            c.set(0, 3, 1, Blocks.COPPER_BLOCK);
+            c.set(2, 3, 1, Blocks.COPPER_BLOCK);
+        }
+        if (level >= 3) {
+            c.set(1, 5, 2, Blocks.LIGHTNING_ROD);
+            c.set(1, 1, 0, Blocks.CUT_COPPER);
+            c.set(1, 1, 2, Blocks.CUT_COPPER);
+        }
         return c;
     }
 

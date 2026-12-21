@@ -24,6 +24,7 @@ public final class BattleBuilding {
     private int elixirTaken;
     private boolean destroyed;
     private long lastFireTick;
+    private int rotation;
 
     public BattleBuilding(UUID id, BuildingType type, int level, BlockPos origin, int maxHp) {
         this.id = id;
@@ -51,6 +52,7 @@ public final class BattleBuilding {
             case WIZARD_TOWER -> switch (lv) { case 1 -> 180; case 2 -> 250; default -> 330; };
             case MORTAR -> switch (lv) { case 1 -> 170; case 2 -> 240; default -> 320; };
             case AIR_DEFENSE -> switch (lv) { case 1 -> 170; case 2 -> 240; default -> 320; };
+            case AIR_SWEEPER -> switch (lv) { case 1 -> 180; case 2 -> 255; default -> 340; };
             case MINE -> 90;
         };
         return lv <= 3 ? baseHp : (int) Math.round(baseHp * Math.pow(1.24, lv - 3));
@@ -133,6 +135,14 @@ public final class BattleBuilding {
         int taken = Math.min(rem, Math.max(0, amount));
         elixirTaken += taken;
         return taken;
+    }
+
+    public int getRotation() {
+        return rotation & 3;
+    }
+
+    public void setRotation(int rotation) {
+        this.rotation = Math.floorMod(rotation, 4);
     }
 
     public long getLastFireTick() {
@@ -229,6 +239,7 @@ public final class BattleBuilding {
         buf.writeVarInt(type.ordinal());
         buf.writeVarInt(level);
         buf.writeBlockPos(origin);
+        buf.writeVarInt(getRotation());
         buf.writeVarInt(maxHp);
         buf.writeVarInt(hp);
         buf.writeVarInt(totalGoldLoot);
@@ -245,6 +256,7 @@ public final class BattleBuilding {
         BuildingType type = (ord >= 0 && ord < all.length) ? all[ord] : BuildingType.WALL;
         int level = buf.readVarInt();
         BlockPos origin = buf.readBlockPos();
+        int rotation = buf.readVarInt();
         int maxHp = buf.readVarInt();
         int hp = buf.readVarInt();
         int tGold = buf.readVarInt();
@@ -254,6 +266,7 @@ public final class BattleBuilding {
         boolean destroyed = buf.readBoolean();
 
         BattleBuilding b = new BattleBuilding(id, type, level, origin, maxHp);
+        b.setRotation(rotation);
         b.hp = hp;
         b.totalGoldLoot = tGold;
         b.goldTaken = gTaken;

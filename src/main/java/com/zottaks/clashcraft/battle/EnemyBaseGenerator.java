@@ -88,12 +88,14 @@ public final class EnemyBaseGenerator {
         int archers = Math.min(BuildingType.ARCHER_TOWER.getMaxCount(enemyThLevel), enemyThLevel == 1 ? 1 : enemyThLevel - rng.nextInt(2));
         int wizards = enemyThLevel >= 2 ? Math.min(BuildingType.WIZARD_TOWER.getMaxCount(enemyThLevel), enemyThLevel == 2 ? 1 : 1 + rng.nextInt(2)) : 0;
         int mortars = enemyThLevel >= 2 ? Math.min(BuildingType.MORTAR.getMaxCount(enemyThLevel), enemyThLevel == 2 ? 1 : 1 + rng.nextInt(2)) : 0;
+        int sweepers = enemyThLevel >= 2 ? BuildingType.AIR_SWEEPER.getMaxCount(enemyThLevel) : 0;
         int goldStor = BuildingType.GOLD_STORAGE.getMaxCount(enemyThLevel);
         int elixStor = BuildingType.ELIXIR_STORAGE.getMaxCount(enemyThLevel);
 
         for (int i = 0; i < cannons; i++) core.add(BuildingType.CANNON);
         for (int i = 0; i < archers; i++) core.add(BuildingType.ARCHER_TOWER);
         for (int i = 0; i < wizards; i++) core.add(BuildingType.WIZARD_TOWER);
+        for (int i = 0; i < sweepers; i++) core.add(BuildingType.AIR_SWEEPER);
         for (int i = 0; i < goldStor; i++) core.add(BuildingType.GOLD_STORAGE);
         for (int i = 0; i < elixStor; i++) core.add(BuildingType.ELIXIR_STORAGE);
         Collections.shuffle(core, rng);
@@ -199,7 +201,8 @@ public final class EnemyBaseGenerator {
 
         // 6. Realize every building in the world + spawn garrison archers on enemy Archer Towers
         for (BattleBuilding b : placed) {
-            BuildingBuilder.placeBlueprintDirect(level, b.getOrigin(), b.getType(), b.getLevel());
+            if (b.getType() == BuildingType.AIR_SWEEPER) b.setRotation(rot);
+            BuildingBuilder.placeBlueprintDirect(level, b.getOrigin(), b.getType(), b.getLevel(), b.getRotation());
             if (b.getType() == BuildingType.ARCHER_TOWER) {
                 spawnEnemyArcher(level, b);
             } else if (b.getType() == BuildingType.WIZARD_TOWER) {

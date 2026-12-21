@@ -11,6 +11,7 @@ import com.zottaks.clashcraft.entity.MortarShellEntity;
 import com.zottaks.clashcraft.network.SyncBattlePayload;
 import com.zottaks.clashcraft.registry.ModEntities;
 import com.zottaks.clashcraft.village.ArmyService;
+import com.zottaks.clashcraft.village.DefenseService;
 import com.zottaks.clashcraft.village.PlayerVillage;
 import com.zottaks.clashcraft.village.VillageChunkLoader;
 import com.zottaks.clashcraft.village.VillageFx;
@@ -502,6 +503,15 @@ public final class BattleService {
         for (BattleBuilding b : session.buildings) {
             if (b.isDestroyed() || !b.getType().isDefense()) continue;
             BuildingLevelStats stats = b.getType().getStats(b.getLevel());
+            if (b.getType() == BuildingType.AIR_SWEEPER) {
+                if (now - b.getLastFireTick() < stats.attackCooldownTicks()) continue;
+                List<AlliedTroopEntity> airAttackers = attackers.stream()
+                        .filter(e -> e.isAlive() && e.getTroopType().isAirUnit()).toList();
+                if (DefenseService.repelAirUnits(level, b.getOrigin(), b.getRotation(), stats, airAttackers)) {
+                    b.setLastFireTick(now);
+                }
+                continue;
+            }
             if (now - b.getLastFireTick() < stats.attackCooldownTicks()) continue;
 
             double minRange = stats.minAttackRange();

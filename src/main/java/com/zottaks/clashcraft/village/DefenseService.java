@@ -217,6 +217,21 @@ public final class DefenseService {
                 continue;
             }
             BuildingLevelStats stats = b.getCurrentStats();
+            if (b.getType() == BuildingType.AIR_SWEEPER) {
+                long lastSweep = LAST_FIRE_TICK.getOrDefault(b.getId(), 0L);
+                if (gameTime - lastSweep < stats.attackCooldownTicks() || !level.isLoaded(b.getOrigin())) continue;
+                double range = stats.attackRange();
+                double cx = b.getOrigin().getX() + b.getType().getSizeX() * 0.5;
+                double cz = b.getOrigin().getZ() + b.getType().getSizeZ() * 0.5;
+                AABB area = new AABB(cx - range, b.getOrigin().getY() - 2.0, cz - range,
+                        cx + range, b.getOrigin().getY() + range + 12.0, cz + range);
+                List<LivingEntity> airborneEnemies = level.getEntitiesOfClass(LivingEntity.class, area,
+                        entity -> entity instanceof Enemy && isAirborne(entity));
+                if (repelAirUnits(level, b.getOrigin(), b.getRotation(), stats, airborneEnemies)) {
+                    LAST_FIRE_TICK.put(b.getId(), gameTime);
+                }
+                continue;
+            }
             if (stats.attackRange() <= 0 || stats.attackCooldownTicks() <= 0) {
                 continue;
             }
@@ -266,6 +281,50 @@ public final class DefenseService {
             }
         }
         return changed;
+    }
+
+    /** Pushes air units inside the sweeper's forward 120-degree sector; returns true if any were hit by the gust. */
+    public static boolean repelAirUnits(ServerLevel level, BlockPos origin, int rotation,
+                                        BuildingLevelStats stats, List<? extends LivingEntity> candidates) {
+        Vec3 forward = switch (Math.floorMod(rotation, 4)) {
+            case 0 -> new Vec3(0.0, 0.0, 1.0);
+            case 1 -> new Vec3(-1.0, 0.0, 0.0);
+            case 2 -> new Vec3(0.0, 0.0, -1.0);
+            default -> new Vec3(1.0, 0.0, 0.0);
+        };
+        double cx = origin.getX() + BuildingType.AIR_SWEEPER.getSizeX() * 0.5;
+        double cz = origin.getZ() + BuildingType.AIR_SWEEPER.getSizeZ() * 0.5;
+        double rangeSqr = stats.attackRange() * stats.attackRange();
+        double minRangeSqr = stats.minAttackRange() * stats.minAttackRange();
+        boolean pushed = false;
+        for (LivingEntity entity : candidates) {
+            if (!entity.isAlive() || entity.isRemoved() || !isAirborne(entity)) continue;
+            double dx = entity.getX() - cx;
+            double dz = entity.getZ() - cz;
+            double distanceSqr = dx * dx + dz * dz;
+            if (distanceSqr < minRangeSqr || distanceSqr > rangeSqr || distanceSqr < 1.0e-6) continue;
+            double distance = Math.sqrt(distanceSqr);
+            double facingDot = (dx * forward.x + dz * forward.z) / distance;
+            if (facingDot < 0.5) continue; // 120-degree frontal firing arc
+
+            Vec3 away = new Vec3(dx / distance, 0.0, dz / distance);
+            double impulse = 0.18 + stats.attackDamage() * 0.12;
+            entity.setDeltaMovement(entity.getDeltaMovement().add(away.scale(impulse)).add(0.0, 0.08, 0.0));
+            entity.hurtMarked = true;
+            VillageFx.spawnParticles(level, ParticleTypes.CLOUD,
+                    entity.getX(), entity.getY() + 0.35, entity.getZ(), 9, 0.3, 0.22, 0.3, 0.08);
+            pushed = true;
+        }
+        if (pushed) {
+            double nozzleY = origin.getY() + stats.height() - 0.4;
+            for (int step = 1; step <= 6; step++) {
+                double t = step * Math.min(2.0, stats.attackRange() / 6.0);
+                VillageFx.spawnParticles(level, ParticleTypes.CLOUD,
+                        cx + forward.x * t, nozzleY, cz + forward.z * t,
+                        2, 0.12, 0.1, 0.12, 0.01);
+            }
+        }
+        return pushed;
     }
 
     private static boolean rotateCannonToTarget(ServerLevel level, BuildingInstance cannon, LivingEntity target) {
