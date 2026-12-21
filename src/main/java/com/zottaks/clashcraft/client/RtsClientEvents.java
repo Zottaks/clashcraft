@@ -6,6 +6,7 @@ import com.zottaks.clashcraft.village.VillageFx;
 import com.zottaks.clashcraft.village.VillageTerritory;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.resources.sounds.TickableSoundInstance;
 import net.minecraft.network.chat.Component;
@@ -18,6 +19,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.RenderHighlightEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
@@ -52,6 +54,13 @@ public final class RtsClientEvents {
     private static boolean welcomeShown = false;
 
     private RtsClientEvents() {
+    }
+
+    @SubscribeEvent
+    public static void onTitleScreenOpening(ScreenEvent.Opening event) {
+        if (event.getScreen() instanceof TitleScreen) {
+            event.setNewScreen(new ClashCraftTitleScreen());
+        }
     }
 
     @SubscribeEvent

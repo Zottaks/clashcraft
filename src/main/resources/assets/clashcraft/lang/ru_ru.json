@@ -357,5 +357,9 @@
   "gui.clashcraft.army.hero_training": "Улучшение · %s",
   "gui.clashcraft.army.hero_upgrading": "Идёт улучшение",
   "gui.clashcraft.army.hero_ready": "Герой готов у алтаря",
-  "gui.clashcraft.army.hero_altar_tip": "Герои появляются у алтаря и улучшаются через него."
+  "gui.clashcraft.army.hero_altar_tip": "Герои появляются у алтаря и улучшаются через него.",
+  "gui.clashcraft.title.logo": "CLASHCRAFT",
+  "gui.clashcraft.title.tagline": "СТРОЙ · ОБУЧАЙ · ЗАЩИЩАЙ",
+  "gui.clashcraft.title.prompt": "ВЫБЕРИ СВОЙ ПУТЬ",
+  "gui.clashcraft.title.footer": "Minecraft 1.21.1  •  За холмами ждёт твоя деревня"
 }

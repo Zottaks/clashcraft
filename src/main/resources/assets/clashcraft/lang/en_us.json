@@ -357,5 +357,9 @@
   "gui.clashcraft.army.hero_training": "Training · %s",
   "gui.clashcraft.army.hero_upgrading": "Upgrade in progress",
   "gui.clashcraft.army.hero_ready": "Hero ready at altar",
-  "gui.clashcraft.army.hero_altar_tip": "Heroes are recruited from their altar and upgraded there."
+  "gui.clashcraft.army.hero_altar_tip": "Heroes are recruited from their altar and upgraded there.",
+  "gui.clashcraft.title.logo": "CLASHCRAFT",
+  "gui.clashcraft.title.tagline": "BUILD · TRAIN · DEFEND",
+  "gui.clashcraft.title.prompt": "CHOOSE YOUR DESTINATION",
+  "gui.clashcraft.title.footer": "Minecraft 1.21.1  •  A village awaits beyond the hills"
 }
