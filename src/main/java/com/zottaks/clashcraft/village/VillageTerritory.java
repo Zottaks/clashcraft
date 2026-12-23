@@ -476,32 +476,13 @@ public final class VillageTerritory {
                     level.setBlock(floor, ground, FLAGS);
                 }
 
-                // Re-skin the generated pine canopy in place; changing winter/desert/volcanic themes
-                // must not leave green spruce silhouettes around the base.
-                if (cheb >= BUILD_HALF + 3) {
-                    for (int y = cy + 1; y <= cy + 12; y++) {
-                        BlockPos decorPos = new BlockPos(x, y, z);
-                        Block block = level.getBlockState(decorPos).getBlock();
-                        BlockState replacement = null;
-                        boolean foliage = block == Blocks.SPRUCE_LEAVES || block == Blocks.SNOW_BLOCK
-                                || block == Blocks.SAND || block == Blocks.SMOOTH_SANDSTONE || block == Blocks.BLACKSTONE
-                                || block == Blocks.CACTUS || block == Blocks.DEAD_BUSH;
-                        boolean generatedScenery = isGeneratedSceneryBlock(block);
-                        if (generatedScenery) {
-                            replacement = switch (skin) {
-                                case CLASSIC -> foliage
-                                        ? Blocks.SPRUCE_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true)
-                                        : Blocks.SPRUCE_LOG.defaultBlockState();
-                                case DESERT -> (foliage ? Blocks.SMOOTH_SANDSTONE : Blocks.SANDSTONE).defaultBlockState();
-                                case FROST -> (foliage ? Blocks.SNOW_BLOCK : Blocks.PACKED_ICE).defaultBlockState();
-                                case VOLCANIC -> (foliage ? Blocks.BLACKSTONE : Blocks.BASALT).defaultBlockState();
-                            };
-                        }
-                        if (replacement != null) level.setBlock(decorPos, replacement, FLAGS);
-                    }
-                }
             }
         }
+
+        // Remove the old theme's generated trees/props rather than recoloring their leaf blocks.
+        // Each skin then builds its own recognizable perimeter silhouette below.
+        clearGeneratedPerimeterScenery(level, cx, cy, cz, data);
+
         for (int sx : new int[]{-b, b}) {
             for (int sz : new int[]{-b, b}) {
                 BlockPos corner = new BlockPos(cx + sx, cy, cz + sz);
@@ -522,13 +503,34 @@ public final class VillageTerritory {
         applyThemedPerimeterScenery(level, cx, cy, cz, data, skin);
     }
 
-    /** Adds recognizable theme-specific props beyond the playable square (cacti, ice spires, etc.). */
+    /** Clears only known generated decoration in the outer ring before rebuilding a skin. */
+    private static void clearGeneratedPerimeterScenery(ServerLevel level, int cx, int cy, int cz,
+                                                        VillageSavedData data) {
+        for (int dx = -BORDER_HALF; dx <= BORDER_HALF; dx++) {
+            for (int dz = -BORDER_HALF; dz <= BORDER_HALF; dz++) {
+                int distance = Math.max(Math.abs(dx), Math.abs(dz));
+                // Tree canopies extend two blocks inward from their trunks; include the inner edge.
+                if (distance < BUILD_HALF + 1 || distance > BORDER_HALF) continue;
+                int x = cx + dx;
+                int z = cz + dz;
+                if (!level.hasChunk(x >> 4, z >> 4) || isColumnProtected(data, x, cy, z)) continue;
+                for (int y = cy + 1; y <= cy + 12; y++) {
+                    BlockPos pos = new BlockPos(x, y, z);
+                    if (isGeneratedSceneryBlock(level.getBlockState(pos).getBlock())) {
+                        level.setBlock(pos, Blocks.AIR.defaultBlockState(), FLAGS);
+                    }
+                }
+            }
+        }
+    }
+
+    /** Builds a distinct prop silhouette for each theme instead of recoloring the old tree canopy. */
     private static void applyThemedPerimeterScenery(ServerLevel level, int cx, int cy, int cz,
                                                      VillageSavedData data, BaseSkin skin) {
-        for (int dx = -BORDER_HALF + 5; dx <= BORDER_HALF - 5; dx += 9) {
-            for (int dz = -BORDER_HALF + 5; dz <= BORDER_HALF - 5; dz += 9) {
+        for (int dx = -BORDER_HALF + 2; dx <= BORDER_HALF - 2; dx += 4) {
+            for (int dz = -BORDER_HALF + 2; dz <= BORDER_HALF - 2; dz += 4) {
                 int distance = Math.max(Math.abs(dx), Math.abs(dz));
-                if (distance < BUILD_HALF + 4 || distance > BORDER_HALF - 3
+                if (distance < BUILD_HALF + 2 || distance > BORDER_HALF - 2
                         || ((Math.abs(dx) <= 3 || Math.abs(dz) <= 3) && distance < BUILD_HALF + 8)) {
                     continue;
                 }
@@ -536,61 +538,75 @@ public final class VillageTerritory {
                 int z = cz + dz;
                 if (!level.hasChunk(x >> 4, z >> 4) || isColumnProtected(data, x, cy, z)) continue;
 
-                // Clear only known/generated scenery in a small patch so a skin switch replaces
-                // old cacti or ice formations instead of stacking a second theme on top of them.
-                for (int ox = -1; ox <= 1; ox++) {
-                    for (int oz = -1; oz <= 1; oz++) {
-                        int clearX = x + ox;
-                        int clearZ = z + oz;
-                        if (isColumnProtected(data, clearX, cy, clearZ)) continue;
-                        for (int y = cy + 1; y <= cy + 5; y++) {
-                            BlockPos pos = new BlockPos(clearX, y, clearZ);
-                            Block block = level.getBlockState(pos).getBlock();
-                            if (isGeneratedSceneryBlock(block) || block == Blocks.DEAD_BUSH) {
-                                level.setBlock(pos, Blocks.AIR.defaultBlockState(), FLAGS);
-                            }
+                int variant = Math.floorMod((x * 73428767) ^ (z * 912931), 5);
+                BlockPos base = new BlockPos(x, cy + 1, z);
+                if (!level.getBlockState(base).isAir()) continue;
+
+                switch (skin) {
+                    case CLASSIC -> {
+                        if (variant <= 2) {
+                            BlockState leaves = Blocks.SPRUCE_LEAVES.defaultBlockState()
+                                    .setValue(LeavesBlock.PERSISTENT, true);
+                            placePineTree(level, x, cy + 1, z, 4 + Math.floorMod(x - z, 3), leaves);
+                        } else if (variant == 3) {
+                            setSafe(level, base, Blocks.MOSSY_COBBLESTONE.defaultBlockState());
+                            setSafe(level, base.above(), Blocks.MOSSY_COBBLESTONE.defaultBlockState());
                         }
                     }
-                }
-
-                int variant = Math.floorMod((x * 73428767) ^ (z * 912931), 4);
-                BlockPos base = new BlockPos(x, cy + 1, z);
-                switch (skin) {
                     case DESERT -> {
-                        if (variant <= 1 && level.getBlockState(base).isAir()
-                                && cactusNeighborsClear(level, base)) {
+                        if (variant <= 2 && cactusNeighborsClear(level, base)) {
                             int height = 1 + Math.floorMod(x + z, 3);
                             for (int y = 0; y < height; y++) {
                                 setSafe(level, base.above(y), Blocks.CACTUS.defaultBlockState());
                             }
-                        } else if (variant == 2 && level.getBlockState(base).isAir()) {
+                        } else if (variant == 3) {
                             setSafe(level, base, Blocks.DEAD_BUSH.defaultBlockState());
+                            setSafe(level, base.east(), Blocks.CUT_SANDSTONE.defaultBlockState());
+                        } else {
+                            setSafe(level, base, Blocks.SANDSTONE.defaultBlockState());
+                            setSafe(level, base.above(), Blocks.SMOOTH_SANDSTONE.defaultBlockState());
                         }
                     }
                     case FROST -> {
-                        if (variant != 0 && level.getBlockState(base).isAir()) {
-                            int height = 2 + Math.floorMod(x - z, 3);
+                        if (variant != 0) {
+                            int height = 2 + Math.floorMod(x - z, 4);
                             for (int y = 0; y < height; y++) {
                                 setSafe(level, base.above(y), (y == height - 1 ? Blocks.ICE : Blocks.PACKED_ICE).defaultBlockState());
+                            }
+                            if (height >= 4 && level.getBlockState(base.west()).isAir()) {
+                                setSafe(level, base.west(), Blocks.SNOW_BLOCK.defaultBlockState());
                             }
                         }
                     }
                     case VOLCANIC -> {
-                        if (variant != 0 && level.getBlockState(base).isAir()) {
+                        if (variant <= 1) {
+                            placeContainedLavaVent(level, base);
+                        } else {
                             setSafe(level, base, Blocks.MAGMA_BLOCK.defaultBlockState());
                             int height = 1 + Math.floorMod(z - x, 3);
                             for (int y = 1; y <= height; y++) {
                                 setSafe(level, base.above(y), Blocks.BASALT.defaultBlockState());
                             }
+                            if (variant == 2 && level.getBlockState(base.east()).isAir()) {
+                                setSafe(level, base.east(), Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS.defaultBlockState());
+                            }
                         }
                     }
-                    case CLASSIC -> {
-                        if (variant == 0 && level.getBlockState(base).isAir()) {
-                            BlockState leaves = Blocks.SPRUCE_LEAVES.defaultBlockState()
-                                    .setValue(LeavesBlock.PERSISTENT, true);
-                            placePineTree(level, x, cy + 1, z, 3 + Math.floorMod(x - z, 3), leaves);
-                        }
-                    }
+                }
+            }
+        }
+    }
+
+    /** A small, fully blackstone-contained lava vent; no exposed source can flow into the village. */
+    private static void placeContainedLavaVent(ServerLevel level, BlockPos base) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                BlockPos pos = base.offset(dx, 0, dz);
+                if (dx == 0 && dz == 0) {
+                    level.setBlock(pos, Blocks.LAVA.defaultBlockState(), FLAGS);
+                } else {
+                    setSafe(level, pos, (Math.abs(dx) == 1 && Math.abs(dz) == 1
+                            ? Blocks.BASALT : Blocks.POLISHED_BLACKSTONE).defaultBlockState());
                 }
             }
         }
@@ -605,9 +621,16 @@ public final class VillageTerritory {
         return block == Blocks.SPRUCE_LOG || block == Blocks.SPRUCE_LEAVES
                 || block == Blocks.AZALEA_LEAVES || block == Blocks.FLOWERING_AZALEA_LEAVES
                 || block == Blocks.OAK_LEAVES || block == Blocks.SANDSTONE || block == Blocks.SMOOTH_SANDSTONE
-                || block == Blocks.SAND || block == Blocks.PACKED_ICE || block == Blocks.ICE
-                || block == Blocks.SNOW_BLOCK || block == Blocks.BASALT || block == Blocks.BLACKSTONE
-                || block == Blocks.CACTUS || block == Blocks.MAGMA_BLOCK || block == Blocks.DEAD_BUSH;
+                || block == Blocks.CUT_SANDSTONE || block == Blocks.SAND || block == Blocks.PACKED_ICE
+                || block == Blocks.ICE || block == Blocks.SNOW_BLOCK || block == Blocks.BASALT
+                || block == Blocks.BLACKSTONE || block == Blocks.POLISHED_BLACKSTONE
+                || block == Blocks.POLISHED_BLACKSTONE_BRICKS || block == Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS
+                || block == Blocks.CACTUS || block == Blocks.MAGMA_BLOCK || block == Blocks.LAVA
+                || block == Blocks.DEAD_BUSH || block == Blocks.COBBLESTONE || block == Blocks.MOSSY_COBBLESTONE
+                || block == Blocks.ANDESITE || block == Blocks.COBBLESTONE_SLAB || block == Blocks.PODZOL
+                || block == Blocks.DANDELION || block == Blocks.POPPY || block == Blocks.OXEYE_DAISY
+                || block == Blocks.AZURE_BLUET || block == Blocks.RED_MUSHROOM || block == Blocks.BROWN_MUSHROOM
+                || block == Blocks.SHORT_GRASS;
     }
 
     private static boolean isColumnProtected(VillageSavedData data, int x, int baseY, int z) {

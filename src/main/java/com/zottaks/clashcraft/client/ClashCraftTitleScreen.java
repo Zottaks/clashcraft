@@ -45,7 +45,8 @@ public final class ClashCraftTitleScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         graphics.blit(BACKGROUND, 0, 0, this.width, this.height,
                 0.0F, 0.0F, BACKGROUND_WIDTH, BACKGROUND_HEIGHT, BACKGROUND_WIDTH, BACKGROUND_HEIGHT);
-        graphics.fillGradient(0, 0, this.width, this.height, 0x18080E18, 0xB509100D);
+        // Keep the village artwork bright and sharp; the custom screen has no vanilla widget layer.
+        graphics.fillGradient(0, 0, this.width, this.height, 0x10080E18, 0x3A09100D);
 
         int centerX = this.width / 2;
         int logoY = Math.max(20, this.height / 9);
@@ -75,7 +76,6 @@ public final class ClashCraftTitleScreen extends Screen {
 
         Component footer = Component.translatable("gui.clashcraft.title.footer");
         graphics.drawCenteredString(this.font, footer, centerX, this.height - 16, 0xFFE5D9BE);
-        super.render(graphics, mouseX, mouseY, partialTick);
     }
 
     private void layoutButtons(int panelX, int panelY, int panelWidth, int mouseX, int mouseY, GuiGraphics graphics) {
